@@ -1,0 +1,53 @@
+---
+name: cartera
+description: "Update my stock prices in my investments app, show gain or loss per stock and in total, the status of my buying plan and the trend of the companies I follow; always answer in Catalan. Use for /cartera, 'com va la cartera' or when I say I bought."
+---
+
+# Portfolio
+
+Update my investments app and tell me how my stocks, my buying plan and the companies I follow are doing. **Always reply in Catalan.** Look up the prices yourself: don't ask me for them. Informational only: never recommend buying or selling.
+
+## The app
+
+My data lives in the app "Taula d'inversions", reached through the **Inversions** connector (MCP tools `get_portfolio`, `update_prices`, `record_purchase`, `update_account`, `follow_company`). All amounts are in EUR.
+
+If the connector isn't available, tell me to enable it in the chat's tools menu and stop: don't use old sheets or artifacts.
+
+## 1. Read
+
+Call `get_portfolio`. It returns accounts, purchases, prices, a price-history summary per ticker (`historySummary`), plan, watchlist (`watch`), discarded companies, config and computed values (positions with P/L and weight, net worth, alerts, goal). Use the computed values instead of recalculating.
+
+## 2. Update prices
+
+1. For each ticker I own and each one in `watch`, find the most recent USD price with WebSearch (close or live, with date and time) and the latest ECB EUR/USD reference rate. Cross-check each price with two sources. Search in parallel.
+2. Convert to EUR (`priceEur = priceUsd / rate`) and save everything in **one** `update_prices` call: `{ticker, priceEur, priceUsd, fx, asOf, source}` with `asOf` = the quote date (YYYY-MM-DD) and `source` naming the outlet and time (e.g. "Nasdaq, tancament 2/12").
+3. For tickers whose `historySummary` has no `closeAboutMonthAgo`, also find the close of roughly 30 days ago and send it in the same call as an extra entry with that older `asOf` (it only fills the history; the current price stays).
+4. If one of my purchases is more recent than the price you found, the purchase price is the latest known: don't send an older price.
+5. If the US market hasn't opened yet, also mention the pre-market price if you find it (don't save it).
+6. Never invent prices: if you can't find a reliable one, skip that ticker and say so.
+7. If a `watch` item's `company` is just its ticker, call `follow_company` with the real company name to fix it (it's already followed; this only corrects the name).
+
+Call `get_portfolio` again to read the updated values.
+
+## When I say I bought
+
+1. Ask for anything missing: date, company, ticker, shares, price in EUR, fee (normally 1 €), account (default Trade Republic, `tr`), and which plan tranche it was, if any.
+2. Call `record_purchase` (with `planId` if it was a tranche: the tranche is marked as done). The cost is subtracted from the account's cash.
+3. Compare the returned `cashAfter` with what I say is left in my account; if they differ, ask me the real figure and fix it with `update_account`.
+
+## Reply (in Catalan)
+
+1. Table per company: invested, current value, gain or loss in € and %, weight; and the total.
+2. One line per stock with the reason for the move if there is relevant news, with the source.
+3. **Plan**: pending tranches, which can already be done by date or condition, and whether the available cash covers them all, fees included. Warn if the reserve is approaching its condition.
+4. **Prudence alerts** from `computed.alerts`, plus any upcoming event in `config.events` (earnings, lock-up expiry, testimony) that could move a price a lot.
+5. Short table of the companies I follow: price, change over about a month, and the trend in one sentence with the main reason if known.
+6. Net worth and goal progress in one line (say the estimate counts contributions only, no returns).
+7. Sources with links. Say the app is updated.
+
+## Rules
+
+- Never recommend buying or selling or when to do it. For Anthropic, remind me that Claude is an Anthropic model and has a conflict of interest.
+- If I propose changing the plan (e.g. buying everything at once), remind me why I made it and what changes, without stopping me.
+- Never invent figures or dates; if data is older than 30 days, say so.
+- Remind me that gains are only taxed when I sell (savings tax base), and that sales and dividends must be checked in my income tax return.

@@ -1,0 +1,28 @@
+{
+  "name": "@inversions/mcp",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p .",
+    "stdio": "tsx --env-file=../.env src/stdio.ts",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261208.1",
+    "@modelcontextprotocol/client": "^2.4.0",
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.172.1"
+  },
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "^1.4.2",
+    "@inversions/shared": "*",
+    "@modelcontextprotocol/server": "^2.4.0",
+    "@supabase/supabase-js": "^2.120.0",
+    "zod": "^4.6.7"
+  }
+}

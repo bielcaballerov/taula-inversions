@@ -1,0 +1,11 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "inversions",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"], // the second is required for CIMD (SSRF protection)
+  // OAuth grants, clients and consent state (namespace "inversions-oauth-kv", created on first deploy).
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "3b114b10ad9e4f61b957ef3ea77d1bf4" }],
+  "observability": { "enabled": true }
+  // Secrets (never here): wrangler secret put SUPABASE_URL | SUPABASE_PUBLISHABLE_KEY | SUPABASE_SERVICE_ROLE_KEY | SUPABASE_USER_ID
+}

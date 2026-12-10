@@ -1,0 +1,14 @@
+node_modules
+dist
+dev-dist
+.env
+.env.*
+!.env.example
+.DS_Store
+.wrangler
+.dev.vars*
+skills/dist
+
+# Personal data: never in the public repo
+shared/data/
+CONTEXT.md

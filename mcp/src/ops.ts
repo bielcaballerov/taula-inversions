@@ -1,0 +1,197 @@
+import { z } from 'zod';
+import {
+  Account, Analysis, CalendarEvent, NewsItem, Opportunity, PlanTranche, Price, Purchase,
+  DEFAULT_ACCOUNT, accountValue, applyPurchase, planPriceUpdate, alerts, daysBetween, goalMonths, netWorth, positions,
+  type DataStore, type Entity, type Kind,
+} from '@inversions/shared';
+
+/** Today in the user's time zone (Workers run in UTC). */
+export const todayMadrid = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' });
+
+const newId = (prefix: string) => `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
+const addDays = (d: string, n: number) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10);
+
+// ---- Input schemas (built from the shared model, so the MCP rejects anything outside §4) ----
+
+export const inputs = {
+  record_purchase: Purchase.extend({ id: Purchase.shape.id.optional() }),
+  update_prices: z.object({
+    prices: z.array(Price.extend({ company: Price.shape.company.optional(), fx: z.number().positive().optional() })).min(1).max(50),
+  }),
+  update_account: z.object({ id: Account.shape.id, cash: Account.shape.cash.optional(), items: Account.shape.items.optional(), asOf: Account.shape.asOf }),
+  add_news: z.object({ news: z.array(NewsItem.extend({ id: NewsItem.shape.id.optional() })).min(1).max(50) }),
+  add_opportunities: z.object({ opportunities: z.array(Opportunity.extend({ id: Opportunity.shape.id.optional() })).min(1).max(20) }),
+  set_events: z.object({ events: z.array(CalendarEvent).max(100) }),
+  save_analysis: Analysis,
+  discard_company: z.object({ ticker: Purchase.shape.ticker, reason: z.string().min(1).max(2000), comebackIf: z.string().min(1).max(2000) }),
+  update_plan: PlanTranche,
+  cleanup: z.object({ newsDays: z.number().int().min(1).max(365).default(14), oppDays: z.number().int().min(1).max(365).default(30) }),
+  follow_company: z.object({ ticker: Purchase.shape.ticker, company: Purchase.shape.company, why: z.string().max(2000).optional() }),
+};
+
+type In<K extends keyof typeof inputs> = z.output<(typeof inputs)[K]>;
+
+// ---- Operations ----
+
+export function ops(store: DataStore, today: () => string = todayMadrid) {
+  const all = async <K extends Kind>(kind: K) => store.list(kind);
+  const config = async () => {
+    const [c] = await all('config');
+    if (!c) throw new Error('No configuration found: import the initial data first.');
+    return c;
+  };
+
+  return {
+    async get_portfolio() {
+      const t = today();
+      const [accounts, purchases, prices, plan, watch, discarded, opportunities, history, cfg] = await Promise.all([
+        all('accounts'), all('purchases'), all('prices'), all('plan'), all('watch'), all('discarded'), all('opportunities'), all('history'), config(),
+      ]);
+      // A summary, not the raw history (it grows every day): enough to see trends and gaps.
+      const monthAgo = addDays(t, -30);
+      const historySummary = [...new Set(history.map((h) => h.ticker))].map((ticker) => {
+        const pts = history.filter((h) => h.ticker === ticker && h.eur).sort((a, b) => a.d.localeCompare(b.d));
+        const old = pts.filter((h) => h.d <= monthAgo).at(-1);
+        return { ticker, points: pts.length, firstDate: pts[0]?.d ?? null, lastDate: pts.at(-1)?.d ?? null, closeAboutMonthAgo: old ? { d: old.d, eur: old.eur } : null };
+      });
+      const total = netWorth(accounts, purchases, prices);
+      const monthly = accounts.reduce((a, x) => a + x.monthly, 0);
+      return {
+        today: t,
+        accounts: accounts.map((a) => ({ ...a, value: accountValue(a, purchases, prices), daysOld: daysBetween(a.asOf, t) })),
+        purchases, prices, historySummary, plan, watch, discarded,
+        opportunities: opportunities.filter((o) => daysBetween(o.date, t) <= 30),
+        config: cfg,
+        computed: {
+          netWorth: total,
+          positions: positions(purchases, prices),
+          alerts: alerts({ accounts, purchases, prices, plan, config: cfg, today: t }),
+          goal: {
+            target: cfg.goals.netWorth,
+            monthlyContributions: monthly,
+            monthsAtCurrentContributions: goalMonths(cfg.goals.netWorth, total, monthly),
+            note: 'Only contributions, no returns assumed.',
+          },
+        },
+      };
+    },
+
+    async record_purchase(input: In<'record_purchase'>) {
+      const purchase: Entity['purchases'] = { ...input, id: input.id ?? newId(`p-${input.ticker.toLowerCase()}`), accountId: input.accountId ?? DEFAULT_ACCOUNT };
+      const [accounts, plan, purchases] = await Promise.all([all('accounts'), all('plan'), all('purchases')]);
+      if (purchases.some((p) => p.id === purchase.id)) throw new Error(`Purchase '${purchase.id}' already exists. Nothing was recorded.`);
+      const { account, tranche, cost, cashAfter } = applyPurchase(accounts, plan, purchase); // throws before any write
+      await store.put('purchases', [purchase]);
+      await store.put('accounts', [account]);
+      if (tranche) await store.put('plan', [tranche]);
+      return { recorded: purchase, cost, cashAfter, trancheMarkedDone: tranche?.id ?? null,
+        ...(cashAfter < 0 && { warning: 'Cash is now negative: check the real cash with the user and fix it with update_account.' }) };
+    },
+
+    async update_prices({ prices }: In<'update_prices'>) {
+      const [existing, purchases, watch] = await Promise.all([all('prices'), all('purchases'), all('watch')]);
+      const names = new Map<string, string>();
+      for (const x of [...watch, ...purchases]) names.set(x.ticker, x.company);
+      const { rows, history, updated, skipped } = planPriceUpdate(existing, names, prices);
+      await store.put('prices', rows);
+      await store.put('history', history); // keyed ticker|day: re-sending a day replaces it, never duplicates
+      return { updated, skipped, historyPoints: history.length };
+    },
+
+    async update_account(input: In<'update_account'>) {
+      const acc = (await all('accounts')).find((a) => a.id === input.id);
+      if (!acc) throw new Error(`Unknown account '${input.id}'.`);
+      const next = { ...acc, asOf: input.asOf, ...(input.cash !== undefined && { cash: input.cash }), ...(input.items && { items: input.items }) };
+      await store.put('accounts', [next]);
+      return { updated: next };
+    },
+
+    async add_news({ news }: In<'add_news'>) {
+      const existing = await all('news');
+      const seen = new Set(existing.flatMap((n) => [n.url, `${n.date}|${n.title.toLowerCase()}`]));
+      const added: Entity['news'][] = [];
+      let duplicates = 0;
+      for (const n of news) {
+        const keys = [n.url, `${n.date}|${n.title.toLowerCase()}`];
+        if (keys.some((k) => seen.has(k))) { duplicates++; continue; }
+        keys.forEach((k) => seen.add(k));
+        added.push({ ...n, id: n.id ?? newId('n') });
+      }
+      await store.put('news', added);
+      return { added: added.length, duplicates };
+    },
+
+    async add_opportunities({ opportunities }: In<'add_opportunities'>) {
+      const t = today();
+      const recent = new Set((await all('opportunities')).filter((o) => daysBetween(o.date, t) <= 30).map((o) => o.ticker));
+      const followed = new Set((await all('watch')).map((w) => w.ticker));
+      const added: Entity['opportunities'][] = [], skipped: string[] = [];
+      for (const o of opportunities) {
+        if (recent.has(o.ticker) || followed.has(o.ticker)) { skipped.push(o.ticker); continue; }
+        recent.add(o.ticker);
+        added.push({ ...o, id: o.id ?? newId('o') });
+      }
+      await store.put('opportunities', added);
+      return { added: added.map((o) => o.ticker), skippedAlreadySuggestedOrFollowed: skipped };
+    },
+
+    async set_events({ events }: In<'set_events'>) {
+      const t = today(), horizon = addDays(t, 30);
+      const cfg = await config();
+      const kept = cfg.events.filter((e) => e.date > horizon); // beyond the window the caller replaces
+      const next = [...kept, ...events.filter((e) => e.date >= t)].sort((a, b) => (a.date + (a.time ?? '')).localeCompare(b.date + (b.time ?? '')));
+      // shortcut: read-modify-write on config without locking; fine for one user, revisit if several writers appear.
+      await store.put('config', [{ ...cfg, events: next }]);
+      return { events: next.length, removedPast: cfg.events.filter((e) => e.date < t).length };
+    },
+
+    async save_analysis(a: In<'save_analysis'>) {
+      const existed = (await all('analyses')).some((x) => x.ticker === a.ticker);
+      await store.put('analyses', [a]);
+      return { saved: a.ticker, replacedPrevious: existed };
+    },
+
+    async discard_company({ ticker, reason, comebackIf }: In<'discard_company'>) {
+      const item = (await all('watch')).find((w) => w.ticker === ticker);
+      if (!item) throw new Error(`${ticker} is not in the watchlist.`);
+      if ((await all('purchases')).some((p) => p.ticker === ticker)) throw new Error(`${ticker} is owned: never discard a company the user owns. Leave the decision to the user.`);
+      if ((await all('plan')).some((t) => t.ticker === ticker && t.status === 'Pendent')) throw new Error(`${ticker} has pending plan tranches: leave the decision to the user.`);
+      const discarded = { ticker, company: item.company, date: today(), reason, comebackIf };
+      await store.put('discarded', [discarded]);
+      await store.remove('watch', [ticker]);
+      return { discarded };
+    },
+
+    async update_plan(t: In<'update_plan'>) {
+      const existed = (await all('plan')).some((p) => p.id === t.id);
+      await store.put('plan', [t]);
+      return { saved: t.id, created: !existed };
+    },
+
+    async cleanup({ newsDays, oppDays }: In<'cleanup'>) {
+      const t = today();
+      const news = (await all('news')).filter((n) => daysBetween(n.date, t) > newsDays);
+      const opps = (await all('opportunities')).filter((o) => daysBetween(o.date, t) > oppDays);
+      await store.remove('news', news.map((n) => n.id));
+      await store.remove('opportunities', opps.map((o) => o.id));
+      return {
+        removedNews: news.map((n) => ({ date: n.date, title: n.title })),
+        removedOpportunities: opps.map((o) => ({ date: o.date, ticker: o.ticker })),
+      };
+    },
+
+    async follow_company({ ticker, company, why }: In<'follow_company'>) {
+      const existing = (await all('watch')).find((w) => w.ticker === ticker);
+      if (existing) {
+        await store.put('watch', [{ ...existing, company, why: why ?? existing.why }]); // fixes the name/reason, keeps addedAt
+        return { followed: ticker, alreadyFollowed: true, updated: { company, why: why ?? existing.why } };
+      }
+      await store.put('watch', [{ ticker, company, why, addedAt: today() }]);
+      const wasDiscarded = (await all('discarded')).some((d) => d.ticker === ticker);
+      if (wasDiscarded) await store.remove('discarded', [ticker]);
+      return { followed: ticker, alreadyFollowed: false, removedFromDiscarded: wasDiscarded };
+    },
+  };
+}
+
+export type Ops = ReturnType<typeof ops>;

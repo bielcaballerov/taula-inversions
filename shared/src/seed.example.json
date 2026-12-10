@@ -1,0 +1,40 @@
+{
+  "accounts": [
+    { "id": "tr", "name": "Compte d'accions", "broker": "Broker d'exemple", "type": "accions", "cash": 600, "monthly": 0, "asOf": "2026-12-03", "items": [] },
+    {
+      "id": "fons", "name": "Fons indexats", "broker": "Gestora d'exemple", "type": "fons", "cash": 0, "monthly": 300, "asOf": "2026-10-14",
+      "items": [
+        { "name": "Fons MSCI World", "invested": 2000, "value": 2300 },
+        { "name": "Fons mercats emergents", "invested": 500, "value": 540 }
+      ]
+    },
+    { "id": "bitcoin", "name": "ETP de bitcoin", "type": "cripto", "cash": 0, "monthly": 50, "asOf": "2026-10-14", "items": [{ "name": "ETP de bitcoin", "invested": null, "value": 250 }] }
+  ],
+  "purchases": [
+    { "id": "p-msft-1", "date": "2026-11-23", "ticker": "MSFT", "company": "Microsoft", "shares": 2.5, "price": 400, "fee": 1 },
+    { "id": "p-asml-1", "date": "2026-12-03", "ticker": "ASML", "company": "ASML Holding", "shares": 0.5, "price": 640, "fee": 1, "note": "1a de 2 compres" },
+    { "id": "p-googl-1", "date": "2026-12-03", "ticker": "GOOGL", "company": "Alphabet", "shares": 1.2, "price": 160, "fee": 1, "note": "1r de 3 trams" }
+  ],
+  "prices": [
+    { "ticker": "MSFT", "priceEur": 390, "priceUsd": 420, "asOf": "2026-12-02" },
+    { "ticker": "ASML", "priceEur": 640, "priceUsd": 690, "asOf": "2026-12-03" },
+    { "ticker": "GOOGL", "priceEur": 160, "priceUsd": 172, "asOf": "2026-12-03" }
+  ],
+  "plan": [
+    { "id": "asml-2", "ticker": "ASML", "tranche": "2 de 2", "amount": 300, "fromDate": "2026-12-09", "condition": "Després dels resultats trimestrals", "status": "Pendent" },
+    { "id": "googl-2", "ticker": "GOOGL", "tranche": "2 de 3", "amount": 150, "fromDate": "2026-12-16", "condition": "Un mes després del primer tram", "status": "Pendent" },
+    { "id": "googl-3", "ticker": "GOOGL", "tranche": "3 de 3 (reserva)", "amount": 100, "condition": "Només si cau un 20 % sense cap mala notícia greu", "note": "Si no es compleix, els diners poden anar als fons", "status": "Pendent" }
+  ],
+  "config": {
+    "budget": 2500,
+    "rules": { "maxWeight": 50, "capPct": 25, "minTranche": 50, "fee": 1 },
+    "goals": { "netWorth": 100000 },
+    "funds": [{ "name": "Fons MSCI World", "weight": 80 }, { "name": "Fons mercats emergents", "weight": 20 }],
+    "themes": { "MSFT": "tecnologia", "ASML": "tecnologia", "GOOGL": "tecnologia" },
+    "events": [
+      { "date": "2026-12-11", "label": "Resultats trimestrals (data d'exemple)", "ticker": "ASML" },
+      { "date": "2026-12-18", "label": "Venciment trimestral d'opcions (exemple)" }
+    ]
+  },
+  "opportunities_to_follow": ["KO", "JNJ", "COST"]
+}

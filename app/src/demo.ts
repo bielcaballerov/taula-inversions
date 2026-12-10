@@ -1,0 +1,28 @@
+// Dev-only sample content for `?demo` screenshots. Clearly fake: "Exemple" titles and example.com links. Never shipped (guarded by import.meta.env.DEV).
+import type { Entity } from '@inversions/shared';
+
+export function demoExtras(today: string): Partial<{ [K in 'news' | 'opportunities' | 'discarded' | 'history' | 'analyses']: Entity[K][] }> {
+  const ago = (n: number) => new Date(Date.parse(today + 'T00:00:00Z') - n * 86_400_000).toISOString().slice(0, 10);
+  const walk = (ticker: string, start: number, drift: number) =>
+    Array.from({ length: 40 }, (_, i) => ({ ticker, d: ago(40 - i), eur: +(start * (1 + drift * i + 0.03 * Math.sin(i / 3))).toFixed(2) }));
+  return {
+    history: [...walk('KO', 60, 0.002), ...walk('JNJ', 150, -0.003), ...walk('MSFT', 415, -0.0015)],
+    news: [
+      { id: 'd1', date: today, time: '09:30', ticker: 'MSFT', company: 'Microsoft', scope: 'cartera', title: 'Exemple: titular sobre una empresa de la cartera', summary: 'Resum d\'exemple per revisar el disseny.', impact: 'negatiu', rumor: false, source: 'Exemple', url: 'https://example.com/1' },
+      { id: 'd2', date: today, ticker: 'GOOGL', company: 'Alphabet', scope: 'cartera', title: 'Exemple: notícia no confirmada', impact: 'incert', rumor: true, source: 'Exemple', url: 'https://example.com/2' },
+      { id: 'd3', date: ago(1), ticker: 'KO', company: 'Coca-Cola', scope: 'seguiment', title: 'Exemple: notícia d\'una empresa seguida', impact: 'positiu', rumor: false, source: 'Exemple', url: 'https://example.com/3' },
+      { id: 'd4', date: ago(1), ticker: 'XMPL', company: 'Empresa Exemple', scope: 'mercat', title: 'Exemple: notícia de mercat amb botó Seguir', impact: 'incert', rumor: false, source: 'Exemple', url: 'https://example.com/4', size: 'Mitjana', sector: 'Indústria', why: 'Motiu d\'exemple.', risk: 'Risc d\'exemple.' },
+    ],
+    opportunities: [
+      { id: 'o1', date: ago(2), company: 'Oportunitat Exemple', ticker: 'OPEX', size: 'Mitjana', sector: 'Salut', what: 'Què ha passat (exemple).', why: 'Per què seguir-la (exemple).', watchFor: 'Resultats del trimestre (exemple).', risk: 'Risc principal (exemple).', url: 'https://example.com/o1' },
+    ],
+    analyses: [{
+      ticker: 'KO', company: 'Coca-Cola', date: ago(3), theme: 'consum',
+      scores: [{ criterion: 'Qualitat del negoci', score: 4, note: 'Nota d\'exemple.' }, { criterion: 'Salut financera', score: 5, note: 'Nota d\'exemple.' }, { criterion: 'Valoració', score: 2, note: 'Nota d\'exemple.' }, { criterion: 'Encaix a la cartera', score: 3, note: 'Nota d\'exemple.' }],
+      checklist: [{ item: 'Entenc com guanya diners.', ok: true }, { item: 'Hi ha pressupost després dels trams pendents.', ok: false }, { item: 'Cap esdeveniment en els propers dies.', ok: null }],
+      strategy: 'Estratègia d\'exemple:\n1r tram: 100 € després dels resultats (exemple).\n2n tram: 100 € el mes següent.', verdict: 'seguir',
+      body: 'Text d\'exemple de l\'anàlisi.', sources: ['https://example.com/a1'],
+    }],
+    discarded: [{ ticker: 'DSCX', company: 'Descartada Exemple', date: ago(5), reason: 'Motiu d\'exemple.', comebackIf: 'Condició d\'exemple.' }],
+  };
+}

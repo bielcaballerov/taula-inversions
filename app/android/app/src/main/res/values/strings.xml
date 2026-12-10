@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Inversions</string>
+    <string name="title_activity_main">Inversions</string>
+    <string name="package_name">cat.taulainversions.app</string>
+    <string name="custom_url_scheme">cat.taulainversions.app</string>
+</resources>

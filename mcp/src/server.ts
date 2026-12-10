@@ -1,0 +1,89 @@
+import { McpServer, type ToolAnnotations } from '@modelcontextprotocol/server';
+import type { DataStore } from '@inversions/shared';
+import { inputs, ops, todayMadrid } from './ops';
+
+const RULES =
+  'Rules: never recommend buying or selling or when to do it; never invent figures or dates; ' +
+  'mark anything not confirmed by a reliable source as rumor; every news item needs its source and URL; ' +
+  'if Anthropic is discussed, disclose that Claude is an Anthropic model (conflict of interest).';
+
+const write: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
+const destructive: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
+
+type Def = { title: string; description: string; annotations: ToolAnnotations };
+
+const defs: Record<keyof ReturnType<typeof ops>, Def> = {
+  get_portfolio: {
+    title: 'Get portfolio',
+    description: `Read the whole investment table: accounts, purchases, prices, buying plan, watchlist, discarded companies, recent opportunities, configuration and computed values (net worth, positions with P/L and weights, alerts, goal). All amounts in EUR. Call this first. ${RULES}`,
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  record_purchase: {
+    title: 'Record purchase',
+    description: 'Record a purchase the user says they made (amounts in EUR, fee separately). Its cost (shares × price + fee) is subtracted from the account cash. If planId is given, that plan tranche is marked as done. accountId defaults to "tr". Only record what the user confirmed; afterwards compare cashAfter with what the user says is left and fix it with update_account if they differ.',
+    annotations: write,
+  },
+  update_prices: {
+    title: 'Update prices',
+    description: 'Save the latest price of each ticker (EUR, plus USD and the ECB EUR/USD rate if known) with the date of the quote and its source, and add that day to the price history. Only use prices found in a reliable source; never estimate. A price older than the stored one only updates the history.',
+    annotations: { ...write, idempotentHint: true },
+  },
+  update_account: {
+    title: 'Update account',
+    description: 'Update the cash and/or manually valued items (funds, crypto) of an account, with the date the values are from. Only values the user gave or a reliable source confirmed.',
+    annotations: { ...write, idempotentHint: true },
+  },
+  add_news: {
+    title: 'Add news',
+    description: `Add news items (max 50). Duplicates by URL or by same date and title are skipped. scope: "cartera" (companies owned), "seguiment" (watchlist) or "mercat" (other market news). Text only, no HTML. ${RULES}`,
+    annotations: write,
+  },
+  add_opportunities: {
+    title: 'Add opportunities',
+    description: 'Add 3-5 companies suggested to follow and study (never as a buy recommendation, never as a safe bet). Prefer variety of sizes and sectors, especially outside AI. Companies already suggested in the last 30 days or already followed are skipped.',
+    annotations: write,
+  },
+  set_events: {
+    title: 'Set calendar events',
+    description: 'Replace the calendar events of the next 30 days with this list (earnings, lock-up expiries, index changes...). Past events are removed; events beyond 30 days are kept. Only confirmed dates; say "not confirmed" in the label otherwise.',
+    annotations: { ...write, idempotentHint: true },
+  },
+  save_analysis: {
+    title: 'Save company analysis',
+    description: `Save or replace the analysis card of a company: scores per criterion (1-5), pre-purchase checklist, entry strategy in tranches, verdict (seguir/descartar/esperar), body and sources. ${RULES}`,
+    annotations: { ...write, idempotentHint: true },
+  },
+  discard_company: {
+    title: 'Discard company',
+    description: 'Remove a company from the watchlist and move it to the discarded list, with the reason and the condition to look at it again. Refused for companies the user owns or has pending plan tranches for. Ask the user before calling this.',
+    annotations: destructive,
+  },
+  update_plan: {
+    title: 'Create or update plan tranche',
+    description: 'Create or modify a tranche of the buying plan (amount in EUR, earliest date, condition, status). Only when the user asks; the plan is the user\'s decision.',
+    annotations: { ...write, idempotentHint: true },
+  },
+  cleanup: {
+    title: 'Clean up old items',
+    description: 'Delete news older than newsDays (default 14) and opportunities older than oppDays (default 30). Returns what was deleted.',
+    annotations: destructive,
+  },
+  follow_company: {
+    title: 'Follow company',
+    description: 'Add a company to the watchlist. ONLY when the user explicitly asks to follow it; never on your own initiative. If it is already followed, this only corrects its company name and reason (allowed without asking, e.g. when the name is just the ticker).',
+    annotations: { ...write, idempotentHint: true },
+  },
+};
+
+const json = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value, null, 1) }] });
+
+export function createServer(store: DataStore, today: () => string = todayMadrid) {
+  const server = new McpServer({ name: 'inversions', version: '0.1.0' });
+  const o = ops(store, today);
+  for (const [name, def] of Object.entries(defs) as [keyof typeof defs, Def][]) {
+    const inputSchema = name === 'get_portfolio' ? undefined : inputs[name];
+    server.registerTool(name, { ...def, inputSchema }, async (args: unknown) =>
+      json(await (o[name] as (a: unknown) => Promise<unknown>)(args)));
+  }
+  return server;
+}
