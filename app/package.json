@@ -6,6 +6,7 @@
     "dev": "vite",
     "build": "tsc -p . && vite build",
     "preview": "vite preview",
+    "test": "vitest run",
     "typecheck": "tsc -p .",
     "apk": "vite build && cap sync android && cd android && ./gradlew assembleDebug",
     "desktop": "tauri build --bundles app,dmg"

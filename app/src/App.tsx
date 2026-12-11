@@ -1,4 +1,6 @@
 import { Ajustos } from './screens/Ajustos';
+import { bioName, lockEnabled, markUnlocked, passkeysSupported, signInWithFaceId, unlockedAt, verifyOnDevice } from './faceid';
+import { shouldLock } from './lock';
 import { useAutoQuotes } from './quotes';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
@@ -28,7 +30,7 @@ export function App() {
   if (!supabase && !DEMO) return <Message>Falten VITE_SUPABASE_URL i VITE_SUPABASE_ANON_KEY al fitxer .env.</Message>;
   if (session === undefined) return null;
   if (!session) return <Login />;
-  return <Shell session={session} />;
+  return <LockGate session={session}><Shell session={session} /></LockGate>;
 }
 
 function Shell({ session }: { session: Session }) {
@@ -81,27 +83,70 @@ function Login() {
     setBusy(true); setError('');
     const { error } = await supabase!.auth.signInWithPassword({ email, password });
     if (error) setError(error.message.includes('Invalid') ? 'Correu o contrasenya incorrectes.' : "No s'ha pogut entrar. Comprova la connexió.");
+    else markUnlocked();
+    setBusy(false);
+  };
+  const faceId = async () => {
+    setBusy(true); setError('');
+    const msg = await signInWithFaceId();
+    if (msg) setError(msg);
     setBusy(false);
   };
   return (
     <main className="login">
       <h1>Inversions</h1>
+      {passkeysSupported() && <button className="btn primary" type="button" onClick={faceId} disabled={busy}>Entra amb {bioName()}</button>}
       <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <label className="field">Correu<input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         <label className="field">Contrasenya<input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
         {error && <p className="error" role="alert">{error}</p>}
-        <button className="btn primary" disabled={busy}>{busy ? 'Entrant…' : 'Entra'}</button>
+        <button className={passkeysSupported() ? 'btn' : 'btn primary'} disabled={busy}>{busy ? 'Entrant…' : 'Entra amb la contrasenya'}</button>
       </form>
       <p className="disclaimer">Eina personal per entendre la teva situació. No és assessorament financer.</p>
     </main>
   );
 }
 
-function Perfil({ session }: { session: Session }) {
-  const signOut = async () => {
-    localStorage.removeItem(`inversions:${session.user.id}`); // don't leave financial data on a shared device
-    await supabase?.auth.signOut();
+async function signOut(session: Session) {
+  localStorage.removeItem(`inversions:${session.user.id}`); // don't leave financial data on a shared device
+  await supabase?.auth.signOut();
+}
+
+/** Hides the app behind Face ID on a cold start and after a minute in the background, if turned on in Ajustos. */
+function LockGate({ session, children }: { session: Session; children: ReactNode }) {
+  const [locked, setLocked] = useState(() => shouldLock(lockEnabled(), unlockedAt(), Date.now()));
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let hiddenAt: number | null = null;
+    const on = () => {
+      if (document.visibilityState === 'hidden') hiddenAt = Date.now();
+      else if (hiddenAt !== null && shouldLock(lockEnabled(), Math.max(hiddenAt, unlockedAt() ?? 0), Date.now())) setLocked(true);
+    };
+    document.addEventListener('visibilitychange', on);
+    return () => document.removeEventListener('visibilitychange', on);
+  }, []);
+  const unlock = async (tapped: boolean) => {
+    setBusy(true); setFailed(false);
+    const ok = await verifyOnDevice();
+    setBusy(false);
+    if (ok) setLocked(false);
+    else if (tapped) setFailed(true); // an automatic try can be refused by the browser without a tap: stay quiet
   };
+  useEffect(() => { if (locked) void unlock(false); }, [locked]);
+  if (!locked) return <>{children}</>;
+  return (
+    <main className="login">
+      <h1>Inversions</h1>
+      <p className="detail">L'app està bloquejada.</p>
+      <button className="btn primary" type="button" onClick={() => unlock(true)} disabled={busy}>Desbloqueja amb {bioName()}</button>
+      {failed && <p className="error" role="alert">No s'ha pogut confirmar que ets tu. Torna-ho a provar o entra amb la contrasenya.</p>}
+      <button className="btn" type="button" onClick={() => signOut(session)}>Entra amb la contrasenya</button>
+    </main>
+  );
+}
+
+function Perfil({ session }: { session: Session }) {
   return (
     <>
       <div className="topbar"><span className="title">Perfil</span></div>
@@ -113,7 +158,7 @@ function Perfil({ session }: { session: Session }) {
       </section>
       <section className="section">
         <div className="row"><div className="row-main"><span className="name">Compte</span><span className="sub">{session.user.email}</span></div></div>
-        <div className="row"><button className="btn" onClick={signOut}>Tanca la sessió</button></div>
+        <div className="row"><button className="btn" onClick={() => signOut(session)}>Tanca la sessió</button></div>
       </section>
       <p className="disclaimer">Eina personal per entendre la teva situació. No és assessorament financer.</p>
     </>

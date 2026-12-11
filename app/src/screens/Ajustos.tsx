@@ -1,6 +1,8 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { kinds, makeBackup, parseBackup, type Entity, type Kind } from '@inversions/shared';
-import { todayLocal, type Data } from '../data';
+import { DEMO, supabase, todayLocal, type Data } from '../data';
+import { bioName, lockEnabled, passkeyError, passkeysSupported, setLockEnabled, verifyOnDevice } from '../faceid';
+import { dmy } from '../format';
 import { BackBar } from '../BackBar';
 import { getKey, refreshPrices, setKey } from '../quotes';
 
@@ -52,6 +54,8 @@ export function Ajustos({ data, put }: { data: Data; put: Put }) {
     <>
       <BackBar to="#/perfil" label="Perfil" title="Ajustos" />
 
+      <FaceId />
+
       <section className="section form" aria-labelledby="h-prices">
         <div className="section-head"><h2 id="h-prices">Preus sense Claude</h2></div>
         <p className="detail">
@@ -81,5 +85,91 @@ export function Ajustos({ data, put }: { data: Data; put: Put }) {
         {backupMsg && <p className={backupMsg.ok ? 'ok' : 'error'} role="status">{backupMsg.text}</p>}
       </section>
     </>
+  );
+}
+
+type Passkey = { id: string; friendly_name?: string; created_at: string; last_used_at?: string };
+
+function FaceId() {
+  const bio = bioName();
+  const [keys, setKeys] = useState<Passkey[] | null>(null);
+  const [lock, setLock] = useState(lockEnabled);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<Msg>(null);
+
+  const load = async () => {
+    const { data, error } = await supabase!.auth.passkey.list();
+    // Only "passkeys are off in Supabase" is worth saying here; other list errors just mean no list.
+    if (error) { setKeys([]); if ((error as { code?: string }).code === 'passkey_disabled') setMsg({ ok: false, text: passkeyError(error)! }); }
+    else setKeys(data ?? []);
+  };
+  useEffect(() => { if (supabase && !DEMO) void load(); }, []);
+
+  if (!passkeysSupported()) {
+    return (
+      <section className="section form" aria-labelledby="h-faceid">
+        <div className="section-head"><h2 id="h-faceid">Face ID</h2></div>
+        <p className="detail">Aquest navegador no admet passkeys. Obre l'app des de Safari o Chrome a l'adreça publicada.</p>
+      </section>
+    );
+  }
+
+  const add = async () => {
+    setBusy(true); setMsg(null);
+    const { error } = await supabase!.auth.registerPasskey();
+    const m = error ? passkeyError(error) : null;
+    if (m) setMsg({ ok: false, text: m });
+    else if (!error) { setMsg({ ok: true, text: `${bio} activat. Ja pots entrar sense contrasenya.` }); await load(); }
+    setBusy(false);
+  };
+  const remove = async (k: Passkey) => {
+    if (!confirm('Treure aquesta passkey? Els dispositius que la facin servir hauran de tornar a entrar amb la contrasenya.')) return;
+    setBusy(true); setMsg(null);
+    const { error } = await supabase!.auth.passkey.delete({ passkeyId: k.id });
+    setMsg(error ? { ok: false, text: "No s'ha pogut treure. Comprova la connexió." } : { ok: true, text: 'Passkey treta.' });
+    await load();
+    setBusy(false);
+  };
+  const toggleLock = async (on: boolean) => {
+    setMsg(null);
+    if (on && !(await verifyOnDevice())) {
+      return setMsg({ ok: false, text: `No s'ha pogut confirmar amb ${bio}. El bloqueig continua desactivat.` });
+    }
+    setLockEnabled(on); setLock(on);
+  };
+
+  return (
+    <section className="section form" aria-labelledby="h-faceid">
+      <div className="section-head"><h2 id="h-faceid">{bio === 'la passkey' ? 'Passkey' : bio}</h2></div>
+      <p className="detail">
+        Entra amb {bio} en lloc del correu i la contrasenya. Es desa una passkey al clauer del dispositiu; amb el clauer d'iCloud, serveix també als altres dispositius Apple.
+      </p>
+      {keys && keys.length > 0 && (
+        <div aria-label="Passkeys desades">
+          {keys.map((k) => (
+            <div className="row" key={k.id}>
+              <div className="row-main">
+                <span className="name">{k.friendly_name || 'Passkey'}</span>
+                <span className="sub">Afegida el {dmy(k.created_at.slice(0, 10))}{k.last_used_at ? ` · feta servir el ${dmy(k.last_used_at.slice(0, 10))}` : ''}</span>
+              </div>
+              <button className="link" type="button" onClick={() => remove(k)} disabled={busy}>Treu</button>
+            </div>
+          ))}
+        </div>
+      )}
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+        <button className={keys?.length ? 'btn' : 'btn primary'} type="button" onClick={add} disabled={busy}>
+          {keys?.length ? `Afegeix ${bio} en un altre dispositiu` : `Activa ${bio}`}
+        </button>
+      </div>
+      <label className="check">
+        <input type="checkbox" checked={lock} disabled={busy || !keys?.length} onChange={(e) => toggleLock(e.target.checked)} />
+        <span>
+          Demana {bio} en obrir l'app en aquest dispositiu
+          <small>També quan hi tornes després d'un minut en una altra app. Si falla, pots entrar amb la contrasenya.</small>
+        </span>
+      </label>
+      {msg && <p className={msg.ok ? 'ok' : 'error'} role="status">{msg.text}</p>}
+    </section>
   );
 }

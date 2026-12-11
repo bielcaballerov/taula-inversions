@@ -8,7 +8,7 @@
     "mcp"
   ],
   "scripts": {
-    "test": "npm test -w shared && npm test -w mcp",
+    "test": "npm test -w shared && npm test -w app && npm test -w mcp",
     "typecheck": "npm run typecheck -w shared && npm run typecheck -w app && npm run typecheck -w mcp",
     "build": "npm run build -w app",
     "dev": "npm run dev -w app",
