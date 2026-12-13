@@ -1,3 +1,4 @@
+import { TickerAvatar } from '../Avatar';
 import { daysBetween, type Analysis } from '@inversions/shared';
 import type { Data } from '../data';
 import { BackBar } from '../BackBar';
@@ -24,10 +25,10 @@ export function Analisis({ data, ticker, today }: { data: Data; ticker: string |
             const avg = x.scores.reduce((s, c) => s + c.score, 0) / (x.scores.length || 1);
             return (
               <a key={x.ticker} className="row" href={`#/analisis/${encodeURIComponent(x.ticker)}`}>
-                <span className="avatar" aria-hidden="true" style={{ letterSpacing: '-0.02em' }}>{x.ticker.slice(0, 4)}</span>
+                <TickerAvatar ticker={x.ticker} company={x.company} />
                 <span className="row-main">
                   <span className="name">{x.company}</span>
-                  <span className="sub">{dmy(x.date)}{x.scores.length ? ` · puntuació mitjana ${avg.toFixed(1).replace('.', ',')} de 5` : ''}</span>
+                  <span className="sub">{x.ticker} · {dmy(x.date)}{x.scores.length ? ` · puntuació mitjana ${avg.toFixed(1).replace('.', ',')} de 5` : ''}</span>
                 </span>
                 <span className={`verdict ${x.verdict}`}>{VERDICT[x.verdict]}</span>
               </a>

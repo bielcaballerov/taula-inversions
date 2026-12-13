@@ -1,3 +1,4 @@
+import { TickerAvatar } from '../Avatar';
 import { useState } from 'react';
 import { positions, simulateCapital } from '@inversions/shared';
 import type { Data } from '../data';
@@ -46,7 +47,7 @@ export function Capital({ data }: { data: Data }) {
           {sim.allocations.length === 0 && <p className="muted">Amb aquestes regles no es pot fer cap tram.</p>}
           {sim.allocations.map((a) => (
             <div key={a.ticker} className="row">
-              <span className="avatar" aria-hidden="true" style={{ letterSpacing: '-0.02em' }}>{a.ticker.slice(0, 4)}</span>
+              <TickerAvatar ticker={a.ticker} company={names.get(a.ticker)} />
               <div className="row-main">
                 <span className="name">{names.get(a.ticker)}</span>
                 <span className="sub">Ara {eur(values[a.ticker] ?? 0)} · després {eur(a.valueAfter)} ({pct(a.weightAfter, false)} de les accions)</span>

@@ -13,7 +13,7 @@ import { Compres } from './screens/Compres';
 import { Pla } from './screens/Pla';
 import { Capital } from './screens/Capital';
 import { Analisis } from './screens/Analisis';
-import { IconChart, IconEye, IconHome, IconNews, IconUser } from './icons';
+import { IconChart, IconEye, IconHome, IconNews, IconUser, Mark } from './icons';
 
 const ROUTES = [
   { path: '', label: 'Inici', icon: <IconHome /> },
@@ -63,7 +63,7 @@ function Shell({ session }: { session: Session }) {
   return (
     <>
       <nav className="nav" aria-label="Seccions">
-        <span className="brand">Inversions</span>
+        <span className="brand"><Mark />Inversions</span>
         {ROUTES.map((r) => (
           <a key={r.path} href={`#/${r.path}`} aria-current={navRoute === r.path ? 'page' : undefined}>{r.icon}{r.label}</a>
         ))}
@@ -94,7 +94,7 @@ function Login() {
   };
   return (
     <main className="login">
-      <h1>Inversions</h1>
+      <h1><Mark size={26} />Inversions</h1>
       {passkeysSupported() && <button className="btn primary" type="button" onClick={faceId} disabled={busy}>Entra amb {bioName()}</button>}
       <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <label className="field">Correu<input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
@@ -137,7 +137,7 @@ function LockGate({ session, children }: { session: Session; children: ReactNode
   if (!locked) return <>{children}</>;
   return (
     <main className="login">
-      <h1>Inversions</h1>
+      <h1><Mark size={26} />Inversions</h1>
       <p className="detail">L'app està bloquejada.</p>
       <button className="btn primary" type="button" onClick={() => unlock(true)} disabled={busy}>Desbloqueja amb {bioName()}</button>
       {failed && <p className="error" role="alert">No s'ha pogut confirmar que ets tu. Torna-ho a provar o entra amb la contrasenya.</p>}

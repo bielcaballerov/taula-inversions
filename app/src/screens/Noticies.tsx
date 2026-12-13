@@ -1,3 +1,4 @@
+import { TickerAvatar } from '../Avatar';
 import { useState } from 'react';
 import { daysBetween, type NewsItem } from '@inversions/shared';
 import type { Data } from '../data';
@@ -109,8 +110,8 @@ export function Noticies({ data, today, follow }: { data: Data; today: string; f
           <div className="section-head"><h2 id="h-study">Empreses per estudiar</h2><a className="muted tap" style={{ fontSize: 14 }} href="#/seguiment">A Seguiment</a></div>
           {toStudy.map((o) => (
             <div key={o.id} className="row">
-              <span className="avatar" aria-hidden="true" style={{ letterSpacing: '-0.02em' }}>{o.ticker.slice(0, 4)}</span>
-              <div className="row-main"><span className="name">{o.company}</span><span className="sub">{o.why}</span></div>
+              <TickerAvatar ticker={o.ticker} company={o.company} />
+              <div className="row-main"><span className="name">{o.company}</span><span className="sub">{o.ticker} · {o.why}</span></div>
             </div>
           ))}
         </section>

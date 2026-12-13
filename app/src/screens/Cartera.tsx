@@ -1,3 +1,4 @@
+import { TickerAvatar } from '../Avatar';
 import { useState } from 'react';
 import { alerts, performanceSeries, positions, DEFAULT_ACCOUNT, type SeriesPoint } from '@inversions/shared';
 import type { Data } from '../data';
@@ -55,14 +56,14 @@ export function Cartera({ data, today }: { data: Data; today: string }) {
           const over = p.weight !== null && cfg && p.weight > cfg.rules.maxWeight;
           return (
             <div key={p.ticker} className="row">
-              <span className="avatar" aria-hidden="true" style={{ letterSpacing: '-0.02em' }}>{p.ticker.slice(0, 4)}</span>
+              <TickerAvatar ticker={p.ticker} company={p.company} />
               <div className="row-main">
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
                   <span className="name">{p.company}</span>
                   <span className="name" style={{ fontVariantNumeric: 'tabular-nums' }}>{p.value === null ? 'Sense preu' : eur(p.value)}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-                  <span className="sub">{num(p.shares)} acc. · {p.price ? eur(p.price.priceEur) : '—'}</span>
+                  <span className="sub">{p.ticker} · {num(p.shares)} acc. · {p.price ? eur(p.price.priceEur) : '—'}</span>
                   {p.pl !== null && <span className={`sub ${tone(p.pl)}`}>{signedEur(p.pl)} · {pct(p.plPct!)}</span>}
                 </div>
                 {p.price && <span className="sub">Preu del {dayMonth(p.price.asOf)} · {p.price.source}</span>}

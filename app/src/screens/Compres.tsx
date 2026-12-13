@@ -1,3 +1,4 @@
+import { TickerAvatar } from '../Avatar';
 import { useState, type FormEvent } from 'react';
 import { Purchase, applyPurchase, DEFAULT_ACCOUNT, type Entity } from '@inversions/shared';
 import { todayLocal, type Data } from '../data';
@@ -122,7 +123,7 @@ export function Compres({ data, put }: { data: Data; put: Put }) {
           const t = data.plan.find((x) => x.id === p.planId);
           return (
             <div key={p.id} className="row">
-              <span className="avatar" aria-hidden="true" style={{ letterSpacing: '-0.02em' }}>{p.ticker.slice(0, 4)}</span>
+              <TickerAvatar ticker={p.ticker} company={p.company} />
               <div className="row-main">
                 <span className="name">{p.company}</span>
                 <span className="sub">{dmy(p.date)} · {num(p.shares)} acc. a {eur(p.price)}{t ? ` · tram ${t.tranche}` : ''}{p.note ? ` · ${p.note}` : ''}</span>

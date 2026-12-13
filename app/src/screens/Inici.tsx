@@ -1,3 +1,4 @@
+import { Mark } from '../icons';
 import { useState } from 'react';
 import {
   accountValue, alerts, daysBetween, goalMonths, netWorth, netWorthSeries, periodSlice, positions, STALE_DAYS,
@@ -47,7 +48,7 @@ export function Inici({ data, today, put, status }: { data: Data; today: string;
   return (
     <>
       <div className="topbar">
-        <span className="title">Inversions</span>
+        <span className="title home-title"><Mark />Inversions</span>
         {status !== 'live' && <span className="status" role="status">{status === 'offline' ? 'Sense connexió · dades guardades' : status === 'loading' ? 'Carregant…' : "No s'han pogut carregar les dades"}</span>}
       </div>
 

@@ -1,3 +1,4 @@
+import { TickerAvatar } from '../Avatar';
 import { useState } from 'react';
 import { changeOver, daysBetween, periodSlice, tickerSeries, type Opportunity, type SeriesPoint } from '@inversions/shared';
 import type { Data } from '../data';
@@ -70,7 +71,7 @@ export function Seguiment({ data, today, follow }: { data: Data; today: string; 
 
       {watch.length > 0 && (
         <section className="section" aria-labelledby="h-watch">
-          <div className="section-head"><h2 id="h-watch">Empreses que segueixes</h2></div>
+          <div className="section-head"><h2 id="h-watch">Empreses que segueixes</h2><span className="muted" style={{ fontSize: 14 }}>Últims 30 dies</span></div>
           {watch.map((w) => {
             const s = tickerSeries(w.ticker, data.history, data.prices);
             const ch = changeOver(s, today, 30);
@@ -78,15 +79,15 @@ export function Seguiment({ data, today, follow }: { data: Data; today: string; 
             return (
               <button key={w.ticker} className="row" onClick={() => { setSelected(w.ticker); setScrub(null); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
                 aria-label={`${w.company}: ${latest ? eur(latest.v) : 'sense preu'}${ch ? `, ${pct(ch.pct)} des del ${dayMonth(ch.from.d)}` : ''}. Mostra al gràfic.`}>
-                <span className="avatar" aria-hidden="true" style={{ letterSpacing: '-0.02em' }}>{w.ticker.slice(0, 4)}</span>
+                <TickerAvatar ticker={w.ticker} company={w.company} />
                 <span className="row-main">
                   <span className="name">{w.company}</span>
-                  <span className="sub">{w.why || [w.size, w.sector].filter(Boolean).join(' · ') || `Seguida des del ${dayMonth(w.addedAt)}`}</span>
+                  <span className="sub one-line">{[w.company !== w.ticker && w.ticker, w.why || [w.size, w.sector].filter(Boolean).join(' · ') || `des del ${dayMonth(w.addedAt)}`].filter(Boolean).join(' · ')}</span>
                 </span>
                 <Sparkline points={periodSlice(s, today, 30)} tone={ch ? tone(ch.pct) : ''} />
                 <span className="row-end">
                   <span className="name">{latest ? eur(latest.v) : 'Sense preu'}</span>
-                  <span className={`sub ${ch ? tone(ch.pct) : ''}`}>{ch ? `${pct(ch.pct)} des del ${dayMonth(ch.from.d)}` : latest ? `Preu del ${dayMonth(latest.d)}` : '—'}</span>
+                  {(ch || latest) && <span className={`sub ${ch ? tone(ch.pct) : ''}`}>{ch ? pct(ch.pct) : `Preu del ${dayMonth(latest!.d)}`}</span>}
                 </span>
               </button>
             );
@@ -100,7 +101,7 @@ export function Seguiment({ data, today, follow }: { data: Data; today: string; 
         {opportunities.length === 0 && <p className="muted">Claude en suggereix quan fas servir /noticies-borsa.</p>}
         {opportunities.map((o) => (
           <article key={o.id} className="news">
-            <span className="avatar" aria-hidden="true" style={{ letterSpacing: '-0.02em' }}>{o.ticker.slice(0, 4)}</span>
+            <TickerAvatar ticker={o.ticker} company={o.company} />
             <div className="news-body">
               <span className="t">{o.company} · {o.ticker}</span>
               <span className="sub muted" style={{ fontSize: 13 }}>{o.size} · {o.sector} · {dayMonth(o.date)}</span>
@@ -120,7 +121,7 @@ export function Seguiment({ data, today, follow }: { data: Data; today: string; 
           <div className="section-head"><h2 id="h-disc">Descartades</h2></div>
           {[...data.discarded].sort((a, b) => b.date.localeCompare(a.date)).map((d) => (
             <div key={d.ticker} className="news">
-              <span className="avatar" aria-hidden="true" style={{ letterSpacing: '-0.02em' }}>{d.ticker.slice(0, 4)}</span>
+              <TickerAvatar ticker={d.ticker} company={d.company} />
               <div className="news-body">
                 <span className="t">{d.company} · {d.ticker}</span>
                 <span className="detail"><b>Per què:</b> {d.reason}<br /><b>Tornar-hi a mirar si:</b> {d.comebackIf}</span>
