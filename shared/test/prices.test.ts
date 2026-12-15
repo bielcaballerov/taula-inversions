@@ -63,3 +63,9 @@ describe('usMarketOpen', () => {
     expect(usMarketOpen(new Date('2026-07-09T13:30:00Z'))).toBe(true);  // 9:30 EDT
   });
 });
+
+it('a backup only holds stored collections, so it can always be restored', () => {
+  const screenData = { prices: [nvda], owned: [{ id: 'computed by the app' }] } as never;
+  const r = parseBackup(JSON.stringify(makeBackup(screenData, '2026-12-09')));
+  expect(r).toMatchObject({ ok: true, count: 1 });
+});

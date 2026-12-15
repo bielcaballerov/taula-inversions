@@ -55,7 +55,8 @@ export async function fetchFinnhubPrices(tickers: string[], key: string, fetchFn
 export const BACKUP_APP = 'taula-inversions';
 
 export function makeBackup(data: Collections, exportedAt: string) {
-  return { app: BACKUP_APP, version: 1, exportedAt, data };
+  const stored = Object.fromEntries(kinds.filter((k) => data[k]).map((k) => [k, data[k]])) as Collections; // callers may pass computed fields too
+  return { app: BACKUP_APP, version: 1, exportedAt, data: stored };
 }
 
 /** Validates a backup file in full. Any invalid row rejects the whole file, so a bad file never writes half its data. */
