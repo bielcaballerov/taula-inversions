@@ -9,7 +9,7 @@ import { AnalysisList } from './Analisis';
 export const ANALISI_TABS: [string, string][] = [['#/analisi', 'Posicions'], ['#/analisi/tipus', "Tipus d'actiu"], ['#/analisi/tema', 'Tema'], ['#/analisis', 'Empreses']];
 
 export function Analisi({ data, tab }: { data: Data; tab: string }) {
-  const list = holdings(data.accounts, data.purchases, data.prices);
+  const list = holdings(data.accounts, data.owned, data.prices);
   const color = holdingColors(list);
   const cfg = data.config[0];
   const total = list.reduce((s, h) => s + h.value, 0);
@@ -24,10 +24,10 @@ export function Analisi({ data, tab }: { data: Data; tab: string }) {
       ? rows(groupHoldings(list, (h) => (h.ticker ? `t:${cfg?.themes[h.ticker] ?? 'Sense tema'}` : h.type)), (g, i) => { const t = g.items[0]!.type; return { icon: <TypeAvatar type={t} />, name: g.id.startsWith('t:') ? theme(g.id.slice(2)) : TYPES[t].label, color: g.id.startsWith('t:') ? `var(--p${(i + 2) % 9})` : TYPES[t].color }; })
       : rows(groupHoldings(list, (h) => h.id), (g) => { const h = g.items[0]!; return { icon: <HoldingAvatar h={h} color={color(h.id)} size={36} />, name: h.type === 'efectiu' ? `Efectiu, ${h.name}` : h.name, color: color(h.id), href: h.ticker ? `#/empresa/${encodeURIComponent(h.ticker)}` : undefined }; });
 
-  const worth = netWorth(data.accounts, data.purchases, data.prices);
+  const worth = netWorth(data.accounts, data.owned, data.prices);
   const monthly = data.accounts.reduce((s, a) => s + a.monthly, 0);
   const cap = cfg ? stockCap(cfg) : 0;
-  const use = capUsage(data.purchases, data.plan, cap);
+  const use = capUsage(data.owned, data.plan, cap);
   const g2 = data.accounts.find((a) => a.id === cfg?.goals.g2acc);
   const full = Math.max(cap, use.invested + use.pending);
   const n = list.filter((h) => h.type !== 'efectiu').length;
@@ -55,7 +55,7 @@ export function Analisi({ data, tab }: { data: Data; tab: string }) {
           )}
           {cfg && <Goal name={`Objectiu de ${eur0(cfg.goals.netWorth)}`} current={worth} target={cfg.goals.netWorth}
             note={monthly > 0 ? `Amb ${eur0(monthly)} al mes i sense comptar rendiments: uns ${duration(goalMonths(cfg.goals.netWorth, worth, monthly)!)}.` : 'Sense aportacions mensuals no es pot estimar quan hi arribaràs.'} />}
-          {cfg?.goals.g2name && cfg.goals.g2target && <Goal name={`${cfg.goals.g2name}, ${eur0(cfg.goals.g2target)}`} current={g2 ? accountValue(g2, data.purchases, data.prices) : worth} target={cfg.goals.g2target}
+          {cfg?.goals.g2name && cfg.goals.g2target && <Goal name={`${cfg.goals.g2name}, ${eur0(cfg.goals.g2target)}`} current={g2 ? accountValue(g2, data.owned, data.prices) : worth} target={cfg.goals.g2target}
             note={`${g2 ? `Compte: ${g2.name}. ` : ''}${cfg.goals.g2date ? `Data objectiu: ${dmy(cfg.goals.g2date)}.` : ''}`} />}
         </div>
       </div>

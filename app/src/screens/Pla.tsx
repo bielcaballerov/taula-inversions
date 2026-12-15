@@ -18,10 +18,10 @@ export function Pla({ data, today, put }: { data: Data; today: string; put: (k: 
   const need = pending.reduce((s, t) => s + t.amount + fee, 0);
   const cash = data.accounts.filter((a) => a.type === 'accions').reduce((s, a) => s + a.cash, 0);
   const monthly = data.accounts.reduce((s, a) => s + a.monthly, 0);
-  const use = cfg ? capUsage(data.purchases, data.plan, stockCap(cfg)) : null;
+  const use = cfg ? capUsage(data.owned, data.plan, stockCap(cfg)) : null;
   const next = pending.find((t) => t.fromDate);
   const inDays = next ? daysBetween(today, next.fromDate!) : 0;
-  const color = holdingColors(holdings(data.accounts, data.purchases, data.prices));
+  const color = holdingColors(holdings(data.accounts, data.owned, data.prices));
   const name = (t: string) => [...data.purchases, ...data.plan].find((x) => x.ticker === t)?.company ?? t;
   const months = monthlyPurchases(data.purchases, data.plan, today);
   const groups = new Map<string, PlanTranche[]>();

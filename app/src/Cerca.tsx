@@ -3,7 +3,7 @@ import type { Data } from './data';
 import { TickerAvatar } from './brand';
 import { IconClose } from './icons';
 
-const SCREENS: [string, string][] = [['Pla de compres', '#/pla'], ['Registrar una compra', '#/compres'], ['Simular capital nou', '#/capital'], ['En seguiment', '#/seguiment'], ['Anàlisi de la cartera', '#/analisi'], ['Anàlisis d\'empreses', '#/analisis'], ['Notícies', '#/noticies'], ['Comptes', '#/perfil'], ['Ajustos', '#/ajustos']];
+const SCREENS: [string, string][] = [['Pla de compres', '#/pla'], ['Moviments', '#/moviments'], ['Registrar una compra', '#/nou/compra'], ['Registrar una venda', '#/nou/venda'], ['Registrar un dividend', '#/nou/dividend'], ['Registrar una aportació', '#/nou/aportacio'], ['Simular capital nou', '#/capital'], ['En seguiment', '#/seguiment'], ['Anàlisi de la cartera', '#/analisi'], ['Anàlisis d\'empreses', '#/analisis'], ['Notícies', '#/noticies'], ['Comptes', '#/perfil'], ['Ajustos', '#/ajustos']];
 const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 /** Search over companies (owned, followed, analysed) and screens. Opens with the header button. */

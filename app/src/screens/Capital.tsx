@@ -7,7 +7,7 @@ import { eur, parseNum, pct } from '../format';
 
 export function Capital({ data }: { data: Data }) {
   const cfg = data.config[0];
-  const pos = positions(data.purchases, data.prices);
+  const pos = positions(data.owned, data.prices);
   const values = Object.fromEntries(pos.map((p) => [p.ticker, p.value ?? 0]));
   const names = new Map<string, string>();
   for (const x of [...data.purchases, ...data.watch]) names.set(x.ticker, x.company);

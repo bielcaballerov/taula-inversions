@@ -1,12 +1,18 @@
 // Dev-only sample content for `?demo` screenshots. Clearly fake: "Exemple" titles and example.com links. Never shipped (guarded by import.meta.env.DEV).
 import type { Entity } from '@inversions/shared';
 
-export function demoExtras(today: string): Partial<{ [K in 'news' | 'opportunities' | 'discarded' | 'history' | 'analyses']: Entity[K][] }> {
+export function demoExtras(today: string): Partial<{ [K in 'news' | 'opportunities' | 'discarded' | 'history' | 'analyses' | 'movements']: Entity[K][] }> {
   const ago = (n: number) => new Date(Date.parse(today + 'T00:00:00Z') - n * 86_400_000).toISOString().slice(0, 10);
   const walk = (ticker: string, start: number, drift: number) =>
     Array.from({ length: 40 }, (_, i) => ({ ticker, d: ago(40 - i), eur: +(start * (1 + drift * i + 0.03 * Math.sin(i / 3))).toFixed(2) }));
   return {
     history: [...walk('KO', 60, 0.002), ...walk('JNJ', 150, -0.003), ...walk('MSFT', 415, -0.0015)],
+    movements: [
+      { id: 'm1', type: 'aportacio', date: ago(38), accountId: 'fons', item: 'Fons MSCI World', amount: 240, fromCash: false, applied: false },
+      { id: 'm2', type: 'aportacio', date: ago(12), accountId: 'fons', item: 'Fons MSCI World', amount: 240, fromCash: false, applied: false },
+      { id: 'm3', type: 'dividend', date: ago(4), accountId: 'tr', ticker: 'MSFT', company: 'Microsoft', gross: 2.1, taxForeign: 0.32, taxSpain: 0.34, applied: false },
+      { id: 'm4', type: 'venda', date: ago(2), accountId: 'tr', ticker: 'GOOGL', company: 'Alphabet', shares: 0.4, price: 172, fee: 1, applied: false },
+    ],
     news: [
       { id: 'd1', date: today, time: '09:30', ticker: 'MSFT', company: 'Microsoft', scope: 'cartera', title: 'Exemple: titular sobre una empresa de la cartera', summary: 'Resum d\'exemple per revisar el disseny.', impact: 'negatiu', rumor: false, source: 'Exemple', url: 'https://example.com/1' },
       { id: 'd2', date: today, ticker: 'GOOGL', company: 'Alphabet', scope: 'cartera', title: 'Exemple: notícia no confirmada', impact: 'incert', rumor: true, source: 'Exemple', url: 'https://example.com/2' },

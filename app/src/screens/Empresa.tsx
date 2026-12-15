@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { daysBetween, periodSlice, positions, tickerSeries, type SeriesPoint } from '@inversions/shared';
+import { daysBetween, dividendNet, isDividend, matchSales, purchaseCost, saleProceeds, periodSlice, positions, tickerSeries, type SeriesPoint } from '@inversions/shared';
 import type { Data } from '../data';
 import { Chart } from '../Chart';
 import { TickerAvatar } from '../brand';
@@ -12,14 +12,22 @@ import { Scores } from './Analisis';
 export function Empresa({ data, ticker, today }: { data: Data; ticker: string; today: string }) {
   const [period, setPeriod] = useState<Period>('Màx');
   const [scrub, setScrub] = useState<SeriesPoint | null>(null);
-  const pos = positions(data.purchases, data.prices).find((p) => p.ticker === ticker);
+  const pos = positions(data.owned, data.prices).find((p) => p.ticker === ticker);
   const price = data.prices.find((p) => p.ticker === ticker);
   const news = data.news.filter((n) => n.ticker === ticker).sort((a, b) => b.date.localeCompare(a.date));
   const analysis = data.analyses.find((a) => a.ticker === ticker);
   const watched = data.watch.find((w) => w.ticker === ticker);
-  const named = [pos, analysis, watched, news[0], price, ...data.plan.filter((p) => p.ticker === ticker)].find((x) => x && x.company !== ticker);
+  const named = [pos, analysis, watched, news[0], price, ...data.purchases.filter((p) => p.ticker === ticker), ...data.plan.filter((p) => p.ticker === ticker)].find((x) => x && x.company !== ticker);
   const name = named?.company ?? ticker;
   const buys = data.purchases.filter((p) => p.ticker === ticker).sort((a, b) => b.date.localeCompare(a.date));
+  const realized = matchSales(data.purchases, data.movements).realized.filter((r) => r.sale.ticker === ticker);
+  const dividends = data.movements.filter(isDividend).filter((d) => d.ticker === ticker);
+  const realizedGain = realized.reduce((s, r) => s + r.gain, 0);
+  const trades = [
+    ...buys.map((b) => ({ id: b.id, date: b.date, label: `Compra, ${shares(b.shares)} × ${eur(b.price)}`, amount: -purchaseCost(b), sub: `comissió ${eur(b.fee)}`, tone: '' })),
+    ...realized.map((r) => ({ id: r.sale.id, date: r.sale.date, label: `Venda, ${shares(r.sale.shares)} × ${eur(r.sale.price)}`, amount: saleProceeds(r.sale), sub: `${r.gain >= 0 ? 'guany' : 'pèrdua'} ${signedEur(r.gain)}`, tone: tone(r.gain) })),
+    ...dividends.map((d) => ({ id: d.id, date: d.date, label: 'Dividend net', amount: dividendNet(d), sub: `brut ${eur(d.gross)}`, tone: '' })),
+  ].sort((a, b) => b.date.localeCompare(a.date));
   const pending = data.plan.filter((t) => t.ticker === ticker && t.status === 'Pendent');
   const full = tickerSeries(ticker, data.history, data.prices);
   const series = periodSlice(full, today, PERIODS[period]);
@@ -28,7 +36,7 @@ export function Empresa({ data, ticker, today }: { data: Data; ticker: string; t
 
   return (
     <>
-      <TopBar back={pos ? { to: '#/cartera', label: 'Cartera' } : { to: '#/seguiment', label: 'En seguiment' }} />
+      <TopBar back={pos || buys.length ? { to: '#/cartera', label: 'Cartera' } : { to: '#/seguiment', label: 'En seguiment' }} />
       <div className="company-head">
         <TickerAvatar ticker={ticker} size={56} />
         <div>
@@ -47,15 +55,21 @@ export function Empresa({ data, ticker, today }: { data: Data; ticker: string; t
               <Tile label="Pes a les accions" value={pos.weight === null ? 'Sense preu' : pct(pos.weight, false)} />
             </dl>
           )}
+          {(realized.length > 0 || dividends.length > 0) && (
+            <dl className="tiles">
+              {realized.length > 0 && <Tile label="Guany realitzat" value={signedEur(realizedGain)} tone={tone(realizedGain)} />}
+              {dividends.length > 0 && <Tile label="Dividends nets" value={eur(dividends.reduce((s, d) => s + dividendNet(d), 0))} />}
+            </dl>
+          )}
           {watched?.why && <Card title="Per què la segueixes"><p className="detail">{watched.why}</p></Card>}
           <Card title="Preu" note={price ? `Preu del ${dmy(price.asOf)}. Font: ${price.source}.${daysBetween(price.asOf, today) > 30 ? ' Té més de 30 dies.' : ''}` : undefined}>
             <Periods value={period} onChange={(p) => { setPeriod(p); setScrub(null); }} />
             {shown && <div className="perf-head"><span className="muted small">{move === null ? dayMonth(shown.d) : `Del ${dayMonth(series[0]!.d)} al ${dayMonth(shown.d)}`}</span><span className="head-total"><b>{eur(shown.v)}</b>{move !== null && <Badge v={move} />}</span></div>}
             {full.length > 1 ? <Chart points={series} tone={tone(series.at(-1)!.v - series[0]!.v) as 'gain' | 'loss' | ''} area height={180} onScrub={setScrub} label={`Preu ${name}`} format={eur} /> : <p className="muted">Encara no hi ha prou preus guardats per fer el gràfic.</p>}
           </Card>
-          {buys.length > 0 && (
-            <Card title="Compres">
-              {buys.map((b) => <div key={b.id} className="row"><span className="row-main"><span className="name">{dmy(b.date)}</span><span className="sub">{shares(b.shares)} × {eur(b.price)}</span></span><span className="row-end"><span className="name">{eur(b.shares * b.price + b.fee)}</span><span className="sub">comissió {eur(b.fee)}</span></span></div>)}
+          {trades.length > 0 && (
+            <Card title="Moviments" aside={<a className="accent" href={`#/nou/compra/${encodeURIComponent(ticker)}`}>Registrar</a>}>
+              {trades.map((t) => <div key={t.id} className="row"><span className="row-main"><span className="name">{dmy(t.date)}</span><span className="sub">{t.label}</span></span><span className="row-end"><span className="name">{signedEur(t.amount)}</span><span className={`sub ${t.tone}`}>{t.sub}</span></span></div>)}
             </Card>
           )}
           {pending.length > 0 && (

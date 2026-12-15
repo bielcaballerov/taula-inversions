@@ -6,7 +6,7 @@ import { holdingColors, HoldingAvatar, TYPES } from '../brand';
 import { Badge, Card, PERIODS, Periods, Tabs, TopBar, type Period } from '../ui';
 import { dmy, eur, num, signedEur, tone } from '../format';
 
-export const CarteraTabs = ({ current }: { current: string }) => <Tabs label="Cartera" current={current} items={[['#/cartera', 'Posicions'], ['#/seguiment', 'En seguiment'], ['#/compres', 'Compres']]} />;
+export const CarteraTabs = ({ current }: { current: string }) => <Tabs label="Cartera" current={current} items={[['#/cartera', 'Posicions'], ['#/seguiment', 'En seguiment'], ['#/moviments', 'Moviments']]} />;
 
 /** A holding in a list: shares open their page, everything else opens the account to edit it. */
 export function HoldingRow({ h, color, onEdit, change }: { h: Holding; color: string; onEdit: () => void; change?: { pct: number; eur: number } | null }) {
@@ -26,7 +26,7 @@ export function HoldingRow({ h, color, onEdit, change }: { h: Holding; color: st
 export function Cartera({ data, today, put }: { data: Data; today: string; put: (k: 'accounts', a: Account[]) => Promise<void> }) {
   const [editing, setEditing] = useState<Account | null>(null);
   const [period, setPeriod] = useState<Period>('Màx');
-  const list = holdings(data.accounts, data.purchases, data.prices);
+  const list = holdings(data.accounts, data.owned, data.prices);
   const color = holdingColors(list);
   const change = (h: Holding) => {
     if (period === 'Màx') return undefined;

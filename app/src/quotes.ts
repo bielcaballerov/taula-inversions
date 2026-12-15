@@ -15,7 +15,7 @@ type Put = <K extends Kind>(kind: K, items: Entity[K][]) => Promise<void>;
 
 /** Fetches prices for owned and followed tickers and writes them. Returns a message in Catalan. */
 export async function refreshPrices(data: Data, put: Put, key: string) {
-  const tickers = [...new Set([...positions(data.purchases, data.prices).map((p) => p.ticker), ...data.watch.map((w) => w.ticker)])];
+  const tickers = [...new Set([...positions(data.owned, data.prices).map((p) => p.ticker), ...data.watch.map((w) => w.ticker)])];
   if (!tickers.length) return { ok: true, message: 'No hi ha cap empresa per actualitzar.' };
   try {
     const { prices, missing } = await fetchFinnhubPrices(tickers, key);

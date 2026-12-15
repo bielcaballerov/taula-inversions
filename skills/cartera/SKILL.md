@@ -1,6 +1,6 @@
 ---
 name: cartera
-description: "Update my stock prices in my investments app, show gain or loss per stock and in total, the status of my buying plan and the trend of the companies I follow; always answer in Catalan. Use for /cartera, 'com va la cartera' or when I say I bought."
+description: "Update my stock prices in my investments app, show gain or loss per stock and in total, the status of my buying plan and the trend of the companies I follow; always answer in Catalan. Use for /cartera, 'com va la cartera' or when I say I bought, sold, received a dividend or put money in a fund."
 ---
 
 # Portfolio
@@ -9,7 +9,7 @@ Update my investments app and tell me how my stocks, my buying plan and the comp
 
 ## The app
 
-My data lives in the app "Taula d'inversions", reached through the **Inversions** connector (MCP tools `get_portfolio`, `update_prices`, `record_purchase`, `update_account`, `follow_company`). All amounts are in EUR.
+My data lives in the app "Taula d'inversions", reached through the **Inversions** connector (MCP tools `get_portfolio`, `update_prices`, `record_purchase`, `record_sale`, `record_dividend`, `record_contribution`, `update_account`, `follow_company`). All amounts are in EUR.
 
 If the connector isn't available, tell me to enable it in the chat's tools menu and stop: don't use old sheets or artifacts.
 
@@ -35,9 +35,19 @@ Call `get_portfolio` again to read the updated values.
 2. Call `record_purchase` (with `planId` if it was a tranche: the tranche is marked as done). The cost is subtracted from the account's cash.
 3. Compare the returned `cashAfter` with what I say is left in my account; if they differ, ask me the real figure and fix it with `update_account`.
 
+## When I say I sold, got a dividend or put money in a fund
+
+Only record what I tell you I already did; ask for anything missing and never estimate it.
+
+- **Sale**: date, ticker, company, shares, price in EUR, fee and account. Call `record_sale`. Tell me the realized gain or loss it returns (oldest shares first, fees included), and that it's an informational figure to check in my tax return.
+- **Dividend**: date, ticker, company, gross amount and the tax withheld abroad and in Spain, all in EUR. Call `record_dividend`.
+- **Contribution**: date, fund or product (the exact `items` name), amount, and whether the money came from that account's cash. Call `record_contribution`.
+
+If the date is earlier than the account's `asOf`, ask me whether the stored cash or value already includes it; if so, send `applied: false`. If the result has an account change, compare `cashAfter` with my real cash.
+
 ## Reply (in Catalan)
 
-1. Table per company: invested, current value, gain or loss in € and %, weight; and the total.
+1. Table per company: invested, current value, gain or loss in € and %, weight; and the total. If there are sales or dividends (`computed.realized`), add one line with the realized gain and the net dividends, apart from the unrealized gain.
 2. One line per stock with the reason for the move if there is relevant news, with the source.
 3. **Plan**: pending tranches, which can already be done by date or condition, and whether the available cash covers them all, fees included. Warn if the reserve is approaching its condition.
 4. **Prudence alerts** from `computed.alerts`, plus any upcoming event in `config.events` (earnings, lock-up expiry, testimony) that could move a price a lot.

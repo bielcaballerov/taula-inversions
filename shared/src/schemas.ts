@@ -37,6 +37,36 @@ export const Purchase = z.object({
   note: text.optional(),
 });
 
+const movement = { id: shortText, date, accountId: shortText, note: text.optional(),
+  /** false when the figures of the account already included it, so recording it changed nothing there */
+  applied: z.boolean() };
+
+export const Sale = z.object({
+  ...movement, type: z.literal('venda'), ticker, company: shortText,
+  shares: z.number().positive(), price: z.number().positive(), fee: eur.nonnegative(),
+});
+
+const DividendFields = z.object({
+  ...movement, type: z.literal('dividend'), ticker, company: shortText,
+  gross: eur.positive(),
+  /** Withheld abroad and in Spain: kept apart because the tax return treats them differently */
+  taxForeign: eur.nonnegative(), taxSpain: eur.nonnegative(),
+});
+export const Dividend = DividendFields.refine((d) => d.taxForeign + d.taxSpain <= d.gross, 'Withheld tax is more than the gross dividend');
+/** Without the check, so the MCP server can extend it. */
+export { DividendFields };
+
+export const Contribution = z.object({
+  ...movement, type: z.literal('aportacio'),
+  /** Name of the account item (a fund or a crypto product) */
+  item: shortText, amount: eur.positive(),
+  /** true when the money comes from the cash of the account, false when it comes from the bank */
+  fromCash: z.boolean(),
+});
+
+/** Everything that moves money besides purchases. */
+export const Movement = z.union([Sale, Dividend, Contribution]);
+
 export const Price = z.object({
   ticker,
   company: shortText,
@@ -162,6 +192,10 @@ export const Config = z.object({
 export type AccountType = z.infer<typeof AccountType>;
 export type Account = z.infer<typeof Account>;
 export type Purchase = z.infer<typeof Purchase>;
+export type Sale = z.infer<typeof Sale>;
+export type Dividend = z.infer<typeof Dividend>;
+export type Contribution = z.infer<typeof Contribution>;
+export type Movement = z.infer<typeof Movement>;
 export type Price = z.infer<typeof Price>;
 export type HistoryPoint = z.infer<typeof HistoryPoint>;
 export type PlanTranche = z.infer<typeof PlanTranche>;
@@ -177,6 +211,7 @@ export type Config = z.infer<typeof Config>;
 export const schemas = {
   accounts: Account,
   purchases: Purchase,
+  movements: Movement,
   prices: Price,
   history: HistoryPoint,
   plan: PlanTranche,

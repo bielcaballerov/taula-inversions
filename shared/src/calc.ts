@@ -1,4 +1,5 @@
-import type { Account, Config, HistoryPoint, PlanTranche, Price, Purchase } from './schemas';
+import { dividendNet, isDividend, isSale, matchSales, purchaseCost, saleProceeds } from './movements';
+import type { Account, Config, HistoryPoint, Movement, PlanTranche, Price, Purchase } from './schemas';
 
 export const DEFAULT_ACCOUNT = 'tr';
 export const STALE_DAYS = 30;
@@ -117,60 +118,73 @@ export function alerts(input: {
 
 export interface SeriesPoint { d: string; v: number }
 
-/** Known EUR prices per ticker, oldest first: purchases, daily closes and the current price. */
-function priceLog(purchases: Purchase[], prices: Price[], history: HistoryPoint[]) {
+/** Known EUR prices per ticker, oldest first: trades, daily closes and the current price, which always wins today. */
+function priceLog(purchases: Purchase[], movements: Movement[], prices: Price[], history: HistoryPoint[], today: string) {
   const log = new Map<string, { d: string; eur: number }[]>();
   const add = (t: string, d: string, eur: number | undefined) => { if (eur) (log.get(t) ?? log.set(t, []).get(t)!).push({ d, eur }); };
   for (const p of purchases) add(p.ticker, p.date, p.price);
+  for (const m of movements) if (isSale(m)) add(m.ticker, m.date, m.price);
   for (const h of history) add(h.ticker, h.d, h.eur);
   for (const p of prices) add(p.ticker, p.asOf, p.priceEur);
   for (const l of log.values()) l.sort((a, b) => a.d.localeCompare(b.d));
+  const current = new Map(prices.map((p) => [p.ticker, p.priceEur]));
   return (t: string, d: string) => {
+    if (d >= today && current.has(t)) return current.get(t);
     let eur: number | undefined;
     for (const o of log.get(t) ?? []) if (o.d <= d) eur = o.eur; else break;
     return eur;
   };
 }
 
-/** Every date with a known price from the first purchase to today. */
-function seriesDays(purchases: Purchase[], prices: Price[], history: HistoryPoint[], today: string) {
+/** Every date with a known price or a movement from the first purchase to today. */
+function seriesDays(purchases: Purchase[], movements: Movement[], prices: Price[], history: HistoryPoint[], today: string) {
   const first = purchases.map((p) => p.date).sort()[0];
   if (!first) return [];
-  const days = new Set([...purchases.map((p) => p.date), ...history.map((h) => h.d), ...prices.map((p) => p.asOf), today]);
+  const days = new Set([...purchases.map((p) => p.date), ...movements.filter((m) => m.type !== 'aportacio').map((m) => m.date), ...history.map((h) => h.d), ...prices.map((p) => p.asOf), today]);
   return [...days].filter((d) => d >= first && d <= today).sort();
 }
 
 /**
- * Net worth over time = today's net worth minus the market moves of the shares since each day.
- * Contributions and purchases never count as gains: a share bought after day d is valued at its purchase price on d.
+ * Net worth over time = today's net worth minus what the shares earned since each day: market moves and dividends.
+ * Contributions, purchases and sales never count as gains: a share bought after day d is valued at its purchase price
+ * on d, and a share sold since then stops moving at its sale price.
  * Funds and crypto have no history yet, so they stay flat at today's value.
  */
-export function netWorthSeries(accounts: Account[], purchases: Purchase[], prices: Price[], history: HistoryPoint[], today: string): SeriesPoint[] {
-  const now = netWorth(accounts, purchases, prices);
-  const at = priceLog(purchases, prices, history);
+export function netWorthSeries(accounts: Account[], purchases: Purchase[], prices: Price[], history: HistoryPoint[], today: string, movements: Movement[] = []): SeriesPoint[] {
+  const { open, closed } = matchSales(purchases, movements);
+  const now = netWorth(accounts, open, prices);
+  const at = priceLog(purchases, movements, prices, history, today);
   const current = new Map(prices.map((p) => [p.ticker, p.priceEur]));
-  return seriesDays(purchases, prices, history, today).map((d) => {
-    let move = 0;
-    for (const p of purchases) {
+  return seriesDays(purchases, movements, prices, history, today).map((d) => {
+    const ref = (p: Purchase) => (p.date > d ? p.price : at(p.ticker, d) ?? p.price);
+    let earned = 0;
+    for (const p of open) {
       const nowP = current.get(p.ticker);
-      if (nowP === undefined) continue; // unpriced positions count as 0 today, so they move nothing
-      const ref = p.date > d ? p.price : at(p.ticker, d) ?? p.price;
-      move += p.shares * (nowP - ref);
+      if (nowP !== undefined) earned += p.shares * (nowP - ref(p)); // unpriced positions count as 0 today, so they move nothing
     }
-    return { d, v: now - move };
+    for (const l of closed) if (l.sale.date > d) earned += l.shares * (l.sale.price - ref(l.purchase));
+    for (const m of movements) if (isDividend(m) && m.date > d) earned += dividendNet(m);
+    return { d, v: now - earned };
   });
 }
 
-/** Return of the shares held on each day, in %: value / (shares × price + fees) − 1. */
-export function performanceSeries(purchases: Purchase[], prices: Price[], history: HistoryPoint[], today: string): SeriesPoint[] {
-  const at = priceLog(purchases, prices, history);
-  return seriesDays(purchases, prices, history, today).map((d) => {
+/**
+ * Return on all the money put in shares up to each day, in %: (value held + sales + dividends) / (shares × price + fees) − 1.
+ * Selling doesn't make it jump. Positions without a price are left out, as in totals().
+ */
+export function performanceSeries(purchases: Purchase[], prices: Price[], history: HistoryPoint[], today: string, movements: Movement[] = []): SeriesPoint[] {
+  const { open, closed } = matchSales(purchases, movements);
+  const at = priceLog(purchases, movements, prices, history, today);
+  const priced = open.filter((p) => prices.some((x) => x.ticker === p.ticker));
+  return seriesDays(purchases, movements, prices, history, today).map((d) => {
     let value = 0, invested = 0;
-    for (const p of purchases) {
-      if (p.date > d) continue;
-      value += p.shares * (at(p.ticker, d) ?? p.price);
-      invested += p.shares * p.price + p.fee;
+    for (const p of priced) if (p.date <= d) { value += p.shares * (at(p.ticker, d) ?? p.price); invested += purchaseCost(p); }
+    for (const l of closed) {
+      if (l.purchase.date > d) continue;
+      value += l.sale.date <= d ? (saleProceeds(l.sale) * l.shares) / l.sale.shares : l.shares * (at(l.purchase.ticker, d) ?? l.purchase.price);
+      invested += l.cost;
     }
+    for (const m of movements) if (isDividend(m) && m.date <= d) value += dividendNet(m);
     return { d, v: invested ? (value / invested - 1) * 100 : 0 };
   });
 }

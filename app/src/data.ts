@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createClient, type Session } from '@supabase/supabase-js';
-import { MemoryStore, SupabaseStore, keyOf, kinds, seed, seedToCollections, writeCollections, type DataStore, type Entity, type Kind, type Seed } from '@inversions/shared';
+import { MemoryStore, SupabaseStore, keyOf, kinds, openLots, seed, seedToCollections, writeCollections, type DataStore, type Entity, type Kind, type Seed } from '@inversions/shared';
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
@@ -12,8 +12,10 @@ export const DEMO = import.meta.env.DEV && new URLSearchParams(location.search).
 // Loaded only in dev demo mode; tree-shaken from production builds.
 const DEMO_EXTRAS = DEMO ? (await import('./demo')).demoExtras : null;
 
-export type Data = { [K in Kind]: Entity[K][] };
-const empty = () => Object.fromEntries(kinds.map((k) => [k, []])) as unknown as Data;
+type Stored = { [K in Kind]: Entity[K][] };
+/** Everything stored, plus `owned`: the purchases still held after the sales. Use it for anything about today's portfolio. */
+export type Data = Stored & { owned: Entity['purchases'][] };
+const empty = () => Object.fromEntries(kinds.map((k) => [k, []])) as unknown as Stored;
 
 export const todayLocal = () => new Date().toLocaleDateString('sv-SE');
 
@@ -34,7 +36,7 @@ export type Status = 'loading' | 'live' | 'offline' | 'error';
 /** All collections, kept in sync with Supabase in real time. The last copy is cached on the device so the app opens offline. */
 export function useData(userId: string) {
   const cacheKey = `inversions:${userId}`;
-  const [data, setData] = useState<Data>(() => {
+  const [data, setData] = useState<Stored>(() => {
     try { return { ...empty(), ...JSON.parse(localStorage.getItem(cacheKey) ?? '{}') }; } catch { return empty(); }
   });
   const [status, setStatus] = useState<Status>('loading');
@@ -57,7 +59,7 @@ export function useData(userId: string) {
         await ready;
         const lists = await Promise.all(kinds.map((k) => s.list(k)));
         if (!alive) return;
-        const next = Object.fromEntries(kinds.map((k, i) => [k, lists[i]])) as unknown as Data;
+        const next = Object.fromEntries(kinds.map((k, i) => [k, lists[i]])) as unknown as Stored;
         setData(next);
         if (!DEMO) localStorage.setItem(cacheKey, JSON.stringify(next));
         setStatus('live');
@@ -108,5 +110,6 @@ export function useData(userId: string) {
     if (data.discarded.some((d) => d.ticker === item.ticker)) await remove('discarded', [item.ticker]);
   };
 
-  return { data, status, put, remove, follow };
+  const full = useMemo<Data>(() => ({ ...data, owned: openLots(data.purchases, data.movements) }), [data]);
+  return { data: full, status, put, remove, follow };
 }

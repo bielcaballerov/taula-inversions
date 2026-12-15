@@ -9,7 +9,8 @@ import { Inici } from './screens/Inici';
 import { Cartera } from './screens/Cartera';
 import { Noticies } from './screens/Noticies';
 import { Seguiment } from './screens/Seguiment';
-import { Compres } from './screens/Compres';
+import { Moviments } from './screens/Moviments';
+import { Nou } from './screens/Nou';
 import { Pla } from './screens/Pla';
 import { Capital } from './screens/Capital';
 import { Analisis } from './screens/Analisis';
@@ -32,7 +33,7 @@ const ROUTES = [
   { path: 'noticies', label: 'Notícies', Icon: Newspaper },
 ] as const;
 // Sub-screens light up their parent in the navigation.
-const PARENT: Record<string, string> = { compres: 'cartera', seguiment: 'cartera', empresa: 'cartera', capital: 'pla', analisis: 'analisi' };
+const PARENT: Record<string, string> = { moviments: 'cartera', nou: 'cartera', seguiment: 'cartera', empresa: 'cartera', capital: 'pla', analisis: 'analisi' };
 
 const routeFromHash = () => location.hash.replace(/^#\/?/, '');
 
@@ -51,11 +52,11 @@ function Shell({ session }: { session: Session }) {
     addEventListener('hashchange', on);
     return () => removeEventListener('hashchange', on);
   }, []);
-  const { data, status, put, follow } = useData(session.user.id);
+  const { data, status, put, remove, follow } = useData(session.user.id);
   useAutoQuotes(data, status, put);
   const today = todayLocal();
 
-  const [section = '', rawParam] = route.split('/');
+  const [section = '', rawParam, extra] = route.split('/');
   const param = rawParam ? decodeURIComponent(rawParam) : null;
   const active = PARENT[section] ?? section;
 
@@ -63,13 +64,14 @@ function Shell({ session }: { session: Session }) {
   if (section === 'cartera') screen = <Cartera data={data} today={today} put={put} />;
   else if (section === 'empresa' && param) screen = <Empresa key={param} data={data} today={today} ticker={param} />;
   else if (section === 'seguiment') screen = <Seguiment data={data} today={today} follow={follow} />;
-  else if (section === 'compres') screen = <Compres data={data} put={put} />;
+  else if (section === 'moviments') screen = <Moviments data={data} today={today} put={put} remove={remove} />;
+  else if (section === 'nou') screen = <Nou key={param} data={data} put={put} type={param} ticker={extra && decodeURIComponent(extra)} />;
   else if (section === 'pla') screen = <Pla data={data} today={today} put={put} />;
   else if (section === 'capital') screen = <Capital data={data} />;
   else if (section === 'analisis' && param) screen = <Analisis data={data} today={today} ticker={param} />;
   else if (section === 'analisi' || section === 'analisis') screen = <Analisi data={data} tab={section === 'analisis' ? 'empreses' : param ?? 'posicions'} />;
   else if (section === 'ajustos') screen = <Ajustos data={data} put={put} />;
-  else if (section === 'perfil') screen = <Perfil session={session} accounts={data.accounts} value={(a) => accountValue(a, data.purchases, data.prices)} put={put} />;
+  else if (section === 'perfil') screen = <Perfil session={session} accounts={data.accounts} value={(a) => accountValue(a, data.owned, data.prices)} put={put} />;
   else if (section === 'noticies') screen = <Noticies data={data} today={today} tab={param ?? 'cartera'} follow={follow} />;
   else screen = <Inici data={data} today={today} put={put} status={status} />;
 
@@ -80,10 +82,10 @@ function Shell({ session }: { session: Session }) {
         {ROUTES.map(({ path, label, Icon }) => (
           <a key={path} href={`#/${path}`} aria-current={active === path ? 'page' : undefined}><Icon size={21} aria-hidden="true" />{label}</a>
         ))}
-        <a className="btn primary nav-add" href="#/compres"><Plus size={18} aria-hidden="true" />Registrar compra</a>
+        <a className="btn primary nav-add" href="#/nou"><Plus size={18} aria-hidden="true" />Registrar</a>
       </nav>
-      <main className={['', 'cartera', 'empresa', 'seguiment', 'compres', 'pla', 'analisi'].includes(section) ? 'main wide' : 'main'}>{screen}</main>
-      {['', 'cartera', 'seguiment', 'pla'].includes(section) && <a className="fab" href="#/compres" aria-label="Registrar una compra"><Plus size={26} aria-hidden="true" /></a>}
+      <main className={['', 'cartera', 'empresa', 'seguiment', 'moviments', 'pla', 'analisi'].includes(section) ? 'main wide' : 'main'}>{screen}</main>
+      {['', 'cartera', 'moviments', 'seguiment', 'pla'].includes(section) && <a className="fab" href="#/nou" aria-label="Registrar un moviment"><Plus size={26} aria-hidden="true" /></a>}
       <Cerca data={data} />
     </div>
   );

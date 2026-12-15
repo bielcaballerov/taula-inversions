@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
-  Account, Analysis, CalendarEvent, NewsItem, Opportunity, PlanTranche, Price, Purchase,
-  DEFAULT_ACCOUNT, accountValue, applyPurchase, planPriceUpdate, alerts, daysBetween, goalMonths, netWorth, positions,
+  Account, Analysis, CalendarEvent, Contribution, Dividend, DividendFields, NewsItem, Sale, Opportunity, PlanTranche, Price, Purchase,
+  DEFAULT_ACCOUNT, accountValue, applyMovement, applyPurchase, dividendNet, isDividend, matchSales, openLots, planPriceUpdate, alerts, daysBetween, goalMonths, netWorth, positions,
   type DataStore, type Entity, type Kind,
 } from '@inversions/shared';
 
@@ -13,8 +13,13 @@ const addDays = (d: string, n: number) => new Date(Date.parse(d + 'T00:00:00Z') 
 
 // ---- Input schemas (built from the shared model, so the MCP rejects anything outside §4) ----
 
+const movementDefaults = { id: Sale.shape.id.optional(), accountId: Sale.shape.accountId.default(DEFAULT_ACCOUNT), applied: z.boolean().default(true) };
+
 export const inputs = {
   record_purchase: Purchase.extend({ id: Purchase.shape.id.optional() }),
+  record_sale: Sale.omit({ type: true }).extend(movementDefaults),
+  record_dividend: DividendFields.omit({ type: true }).extend({ ...movementDefaults, taxForeign: DividendFields.shape.taxForeign.default(0), taxSpain: DividendFields.shape.taxSpain.default(0) }),
+  record_contribution: Contribution.omit({ type: true }).extend({ ...movementDefaults, accountId: Contribution.shape.accountId, fromCash: z.boolean().default(false) }),
   update_prices: z.object({
     prices: z.array(Price.extend({ company: Price.shape.company.optional(), fx: z.number().positive().optional() })).min(1).max(50),
   }),
@@ -40,13 +45,23 @@ export function ops(store: DataStore, today: () => string = todayMadrid) {
     if (!c) throw new Error('No configuration found: import the initial data first.');
     return c;
   };
+  const owned = async () => openLots(await all('purchases'), await all('movements'));
+  const record = async (m: Entity['movements']) => {
+    const [accounts, purchases, movements] = await Promise.all([all('accounts'), all('purchases'), all('movements')]);
+    const { account, cashAfter } = applyMovement(accounts, purchases, movements, m); // throws before any write
+    await store.put('movements', [m]);
+    if (account) await store.put('accounts', [account]);
+    return { recorded: m, cashAfter, accountChanged: account !== null,
+      ...(cashAfter < 0 && { warning: 'Cash is negative: check the real cash with the user and fix it with update_account.' }) };
+  };
 
   return {
     async get_portfolio() {
       const t = today();
-      const [accounts, purchases, prices, plan, watch, discarded, opportunities, history, cfg] = await Promise.all([
-        all('accounts'), all('purchases'), all('prices'), all('plan'), all('watch'), all('discarded'), all('opportunities'), all('history'), config(),
+      const [accounts, bought, movements, prices, plan, watch, discarded, opportunities, history, cfg] = await Promise.all([
+        all('accounts'), all('purchases'), all('movements'), all('prices'), all('plan'), all('watch'), all('discarded'), all('opportunities'), all('history'), config(),
       ]);
+      const { open: purchases, realized } = matchSales(bought, movements); // what is still held after the sales (FIFO)
       // A summary, not the raw history (it grows every day): enough to see trends and gaps.
       const monthAgo = addDays(t, -30);
       const historySummary = [...new Set(history.map((h) => h.ticker))].map((ticker) => {
@@ -59,12 +74,17 @@ export function ops(store: DataStore, today: () => string = todayMadrid) {
       return {
         today: t,
         accounts: accounts.map((a) => ({ ...a, value: accountValue(a, purchases, prices), daysOld: daysBetween(a.asOf, t) })),
-        purchases, prices, historySummary, plan, watch, discarded,
+        purchases: bought, movements, prices, historySummary, plan, watch, discarded,
         opportunities: opportunities.filter((o) => daysBetween(o.date, t) <= 30),
         config: cfg,
         computed: {
           netWorth: total,
           positions: positions(purchases, prices),
+          realized: {
+            sales: realized.map((r) => ({ id: r.sale.id, date: r.sale.date, ticker: r.sale.ticker, shares: r.sale.shares, cost: r.cost, proceeds: r.proceeds, gain: r.gain, pct: r.pct })),
+            gain: realized.reduce((s, r) => s + r.gain, 0),
+            netDividends: movements.filter(isDividend).reduce((s, d) => s + dividendNet(d), 0),
+          },
           alerts: alerts({ accounts, purchases, prices, plan, config: cfg, today: t }),
           goal: {
             target: cfg.goals.netWorth,
@@ -86,6 +106,22 @@ export function ops(store: DataStore, today: () => string = todayMadrid) {
       if (tranche) await store.put('plan', [tranche]);
       return { recorded: purchase, cost, cashAfter, trancheMarkedDone: tranche?.id ?? null,
         ...(cashAfter < 0 && { warning: 'Cash is now negative: check the real cash with the user and fix it with update_account.' }) };
+    },
+
+    async record_sale(input: In<'record_sale'>) {
+      const id = input.id ?? newId(`v-${input.ticker.toLowerCase()}`);
+      const r = await record({ ...input, type: 'venda', id });
+      const sale = matchSales(await all('purchases'), await all('movements')).realized.find((x) => x.sale.id === id)!;
+      return { ...r, cost: sale.cost, proceeds: sale.proceeds, realizedGain: sale.gain, realizedPct: sale.pct };
+    },
+
+    async record_dividend(input: In<'record_dividend'>) {
+      const d = Dividend.parse({ ...input, type: 'dividend', id: input.id ?? newId(`d-${input.ticker.toLowerCase()}`) });
+      return { ...(await record(d)), net: dividendNet(d) };
+    },
+
+    async record_contribution(input: In<'record_contribution'>) {
+      return record({ ...input, type: 'aportacio', id: input.id ?? newId('a') });
     },
 
     async update_prices({ prices }: In<'update_prices'>) {
@@ -154,7 +190,7 @@ export function ops(store: DataStore, today: () => string = todayMadrid) {
     async discard_company({ ticker, reason, comebackIf }: In<'discard_company'>) {
       const item = (await all('watch')).find((w) => w.ticker === ticker);
       if (!item) throw new Error(`${ticker} is not in the watchlist.`);
-      if ((await all('purchases')).some((p) => p.ticker === ticker)) throw new Error(`${ticker} is owned: never discard a company the user owns. Leave the decision to the user.`);
+      if ((await owned()).some((p) => p.ticker === ticker)) throw new Error(`${ticker} is owned: never discard a company the user owns. Leave the decision to the user.`);
       if ((await all('plan')).some((t) => t.ticker === ticker && t.status === 'Pendent')) throw new Error(`${ticker} has pending plan tranches: leave the decision to the user.`);
       const discarded = { ticker, company: item.company, date: today(), reason, comebackIf };
       await store.put('discarded', [discarded]);

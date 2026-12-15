@@ -1,4 +1,5 @@
 import { DEFAULT_ACCOUNT, positions } from './calc';
+import { monthRange } from './movements';
 import type { Account, AccountType, PlanTranche, Price, Purchase } from './schemas';
 
 /** One line of the portfolio: a share position, a fund, a crypto product or the cash of an account. */
@@ -69,13 +70,7 @@ export function monthlyPurchases(purchases: Purchase[], plan: PlanTranche[], tod
   // An overdue tranche is still money to place from now on, so it counts in the current month.
   for (const t of plan) if (t.status === 'Pendent' && t.fromDate) add(t.fromDate.slice(0, 7) < now ? now : t.fromDate.slice(0, 7), t.ticker, t.amount, true);
   if (!parts.size) return [];
-  const keys = [...parts.keys(), now].sort();
-  const months: string[] = [];
-  for (let [y, m] = keys[0]!.split('-').map(Number) as [number, number]; ; m === 12 ? (y++, (m = 1)) : m++) {
-    const k = `${y}-${String(m).padStart(2, '0')}`;
-    months.push(k);
-    if (k >= keys.at(-1)!) break;
-  }
+  const months = monthRange([...parts.keys(), now]);
   // Too many to draw: keep the window that ends at the last month, without dropping the current one.
   const start = Math.max(0, Math.min(months.length - maxMonths, months.indexOf(now)));
   return months.slice(start, start + maxMonths).map((month) => {

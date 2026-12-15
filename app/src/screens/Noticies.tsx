@@ -41,7 +41,7 @@ export function NewsArticle({ n, today, children }: { n: NewsItem; today: string
 export function Noticies({ data, today, tab, follow }: { data: Data; today: string; tab: string; follow: (w: { ticker: string; company: string; size?: string; sector?: string; why?: string }) => Promise<void> }) {
   const [busy, setBusy] = useState<string | null>(null);
   const followed = new Set(data.watch.map((w) => w.ticker));
-  const owned = new Set(data.purchases.map((p) => p.ticker));
+  const owned = new Set(data.owned.map((p) => p.ticker));
   const scope = tab === 'seguiment' || tab === 'mercat' ? tab : 'cartera';
   const items = data.news.filter((n) => n.scope === scope).sort((a, b) => (b.date + (b.time ?? '')).localeCompare(a.date + (a.time ?? '')));
   const onFollow = async (n: NewsItem) => {

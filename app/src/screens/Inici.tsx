@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ChevronRight, Clock, Pencil, User } from 'lucide-react';
-import { alerts, daysBetween, groupHoldings, holdings, netWorthSeries, performanceSeries, periodSlice, totals, STALE_DAYS, type Account, type SeriesPoint } from '@inversions/shared';
+import { alerts, daysBetween, dividendNet, isDividend, matchSales, groupHoldings, holdings, netWorthSeries, performanceSeries, periodSlice, totals, STALE_DAYS, type Account, type SeriesPoint } from '@inversions/shared';
 import type { Data } from '../data';
 import { AccountDialog } from '../AccountDialog';
 import { Arc } from '../Arc';
@@ -22,20 +22,21 @@ export function Inici({ data, today, put, status }: { data: Data; today: string;
   const { accounts, prices, plan, history } = data;
   const cfg = data.config[0];
 
-  const all = holdings(accounts, data.purchases, prices);
+  const all = holdings(accounts, data.owned, prices);
   const color = holdingColors(all);
   const account = accounts.find((a) => a.id === accountId);
-  const list = account ? holdings(accounts, data.purchases, prices, account.id) : all;
+  const list = account ? holdings(accounts, data.owned, prices, account.id) : all;
   const purchases = account ? data.purchases.filter((p) => (p.accountId ?? 'tr') === account.id) : data.purchases;
+  const movements = account ? data.movements.filter((m) => m.accountId === account.id) : data.movements;
+  const { realized } = matchSales(purchases, movements), dividends = movements.filter(isDividend);
+  const realizedGain = realized.reduce((s, r) => s + r.gain, 0);
   const t = totals(list);
   const groups = groupHoldings(list, (h) => h.type);
   const of = (type: string) => totals(list.filter((h) => h.type === type));
   const stocks = of('accions'), funds = of('fons'), cash = of('efectiu').value;
 
-  // Today's point comes from the same prices as the totals, so the chart and the figures always agree.
-  const perf = performanceSeries(purchases, prices, history, today);
-  if (perf.length && stocks.pct !== null) perf[perf.length - 1] = { d: today, v: stocks.pct };
-  const worth = netWorthSeries(account ? [account] : accounts, purchases, prices, history, today);
+  const perf = performanceSeries(purchases, prices, history, today, movements);
+  const worth = netWorthSeries(account ? [account] : accounts, purchases, prices, history, today, movements);
   if (worth.length) worth[worth.length - 1] = { d: today, v: t.value };
   // Without a price from today, "today" would read as "nothing moved", which nobody knows.
   const noToday = period === 'Avui' && !purchases.some((x) => prices.some((q) => q.ticker === x.ticker && q.asOf === today));
@@ -50,7 +51,7 @@ export function Inici({ data, today, put, status }: { data: Data; today: string;
   const inDays = next ? daysBetween(today, next.fromDate!) : 0;
   const stale = accounts.filter((a) => (!account || a.id === account.id) && daysBetween(a.asOf, today) > STALE_DAYS && (a.items.length > 0 || a.cash !== 0));
   // The stale accounts already have their own line with an edit button.
-  const warnings = cfg ? alerts({ accounts, purchases: data.purchases, prices, plan, config: cfg, today }).filter((w) => w.kind !== 'antic' || w.message.startsWith('El preu')) : [];
+  const warnings = cfg ? alerts({ accounts, purchases: data.owned, prices, plan, config: cfg, today }).filter((w) => w.kind !== 'antic' || w.message.startsWith('El preu')) : [];
   const positionsCount = list.filter((h) => h.type !== 'efectiu').length;
   const kinds = groups.filter((g) => g.id !== 'efectiu').length;
 
@@ -102,6 +103,8 @@ export function Inici({ data, today, put, status }: { data: Data; today: string;
             <Tile label="Hi has posat" value={t.invested === 0 && t.unknown.length ? 'No se sap' : eur(t.invested)} />
             <Tile label="Efectiu" value={eur(cash)} />
             {stocks.pct !== null && <Tile label="Accions" value={signedEur(stocks.gain)} tone={tone(stocks.gain)} badge={stocks.pct} />}
+            {realized.length > 0 && <Tile label="Guany realitzat" value={signedEur(realizedGain)} tone={tone(realizedGain)} />}
+            {dividends.length > 0 && <Tile label="Dividends nets" value={eur(dividends.reduce((s, d) => s + dividendNet(d), 0))} />}
             {funds.pct !== null && <Tile label="Fons" value={signedEur(funds.gain)} tone={tone(funds.gain)} badge={funds.pct} />}
           </dl>
           {t.unknown.length > 0 && <p className="chart-note">Els guanys no compten {t.unknown.map((h) => h.name).join(', ')}: {t.unknown.some((h) => !h.priced) ? 'falta el preu o el que hi has posat' : 'falta saber què hi has posat'}.</p>}
@@ -112,7 +115,7 @@ export function Inici({ data, today, put, status }: { data: Data; today: string;
           {purchases.length > 0 && (
             <Card title="Rendiment" aside={<Select small label="Què mostra el gràfic" value={view} onChange={(v) => { setView(v); setScrub(null); }} options={[['accions', 'Accions'], ['patrimoni', 'Patrimoni']]} />}
               note={`${view === 'accions' ? 'Comissions incloses. Els cercles són les teves compres.' : 'Només es mouen les accions: els fons i el bitcoin no tenen historial.'}${perf.length < 15 ? ` De moment hi ha ${perf.length} dies amb preu.` : ''}`}>
-              <div className="perf-head"><span className="muted small">{view === 'accions' ? 'Guany sobre el que has posat' : 'Valor'}{shown ? `, ${shown.d === today ? 'avui' : dayMonth(shown.d)}` : ''}</span>{shown && (view === 'accions' ? <Badge v={shown.v} /> : <b>{eur(shown.v)}</b>)}</div>
+              <div className="perf-head"><span className="muted small">{view === 'accions' ? `Guany sobre el que has posat${realized.length || dividends.length ? ', amb vendes i dividends' : ''}` : 'Valor'}{shown ? `, ${shown.d === today ? 'avui' : dayMonth(shown.d)}` : ''}</span>{shown && (view === 'accions' ? <Badge v={shown.v} /> : <b>{eur(shown.v)}</b>)}</div>
               <Chart points={series} tone={chartTone as 'gain' | 'loss' | ''} baseline={view === 'accions' ? 0 : undefined} height={210} area format={(v) => (view === 'accions' ? pct(v) : eur0(v))} onScrub={setScrub}
                 markers={view === 'accions' ? [...new Set(purchases.map((p) => p.date))] : []} label={view === 'accions' ? `Rendiment de les accions: ${pct(series.at(-1)?.v ?? 0)}.` : `Patrimoni: ${eur(t.value)}.`} />
             </Card>

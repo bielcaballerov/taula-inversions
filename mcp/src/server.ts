@@ -15,12 +15,27 @@ type Def = { title: string; description: string; annotations: ToolAnnotations };
 const defs: Record<keyof ReturnType<typeof ops>, Def> = {
   get_portfolio: {
     title: 'Get portfolio',
-    description: `Read the whole investment table: accounts, purchases, prices, buying plan, watchlist, discarded companies, recent opportunities, configuration and computed values (net worth, positions with P/L and weights, alerts, goal). All amounts in EUR. Call this first. ${RULES}`,
+    description: `Read the whole investment table: accounts, every purchase and movement (sales, dividends, contributions), prices, buying plan, watchlist, discarded companies, recent opportunities, configuration and computed values (net worth, positions still held with P/L and weights, realized gains by FIFO, net dividends, alerts, goal). All amounts in EUR. Call this first. ${RULES}`,
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
   record_purchase: {
     title: 'Record purchase',
     description: 'Record a purchase the user says they made (amounts in EUR, fee separately). Its cost (shares × price + fee) is subtracted from the account cash. If planId is given, that plan tranche is marked as done. accountId defaults to "tr". Only record what the user confirmed; afterwards compare cashAfter with what the user says is left and fix it with update_account if they differ.',
+    annotations: write,
+  },
+  record_sale: {
+    title: 'Record sale',
+    description: 'Record a sale the user says they made (EUR per share, fee separately). The oldest shares are sold first (FIFO) and shares × price − fee is added to the account cash. Refused if more shares are sold than were held on that date. Set applied to false only when the stored cash of the account already includes it. The realized gain returned is an informational calculation, not tax advice. Only record what the user confirmed.',
+    annotations: write,
+  },
+  record_dividend: {
+    title: 'Record dividend',
+    description: 'Record a dividend the user received, in EUR: gross amount, tax withheld abroad (taxForeign) and in Spain (taxSpain). The net amount is added to the account cash. If the user only knows the net amount, ask for the withheld taxes; never estimate them. Set applied to false only when the stored cash already includes it.',
+    annotations: write,
+  },
+  record_contribution: {
+    title: 'Record contribution',
+    description: 'Record money the user put into a fund or crypto product. item is the exact name of the account item (see accounts in get_portfolio). It raises both the value and the invested amount of the item, so it never counts as a gain. fromCash: true when the money came from the cash of that account. Set applied to false when the stored value of the item already includes it (compare the date with asOf of the account and ask if unsure).',
     annotations: write,
   },
   update_prices: {

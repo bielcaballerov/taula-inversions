@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
 import { MemoryStore, seed, seedToCollections, writeCollections, type Seed } from '@inversions/shared';
-import { ops } from '../src/ops';
+import { inputs, ops } from '../src/ops';
 import { createServer } from '../src/server';
 
 const today = () => '2026-12-09';
@@ -40,6 +40,36 @@ describe('tools', () => {
     await expect(o.record_purchase({ id: r.recorded.id, date: '2026-12-09', ticker: 'ASML', company: 'ASML', shares: 1, price: 1, fee: 1 })).rejects.toThrow(/already exists/);
     expect((await store.list('plan')).find((t) => t.id === 'asml-2')!.status).toBe('Fet');
     expect(await store.list('purchases')).toHaveLength(4);
+  });
+
+  it('records a sale by FIFO: cash, positions and realized gain', async () => {
+    const r = await o.record_sale(inputs.record_sale.parse({ date: '2026-12-08', ticker: 'MSFT', company: 'Microsoft', shares: 1, price: 450, fee: 1 }));
+    expect(r.realizedGain).toBeCloseTo(449 - 400.4, 6);
+    expect(r.cashAfter).toBeCloseTo(600 + 449, 2);
+    const p = await o.get_portfolio();
+    expect(p.computed.positions.find((x) => x.ticker === 'MSFT')!.shares).toBeCloseTo(1.5, 9);
+    expect(p.computed.realized.gain).toBeCloseTo(48.6, 6);
+    expect(p.purchases).toHaveLength(3); // purchases are never rewritten
+    await expect(o.record_sale(inputs.record_sale.parse({ date: '2026-12-08', ticker: 'MSFT', company: 'Microsoft', shares: 2, price: 450, fee: 1 }))).rejects.toThrow(/Not enough shares/);
+    expect(await store.list('movements')).toHaveLength(1);
+  });
+
+  it('a company sold in full can be discarded', async () => {
+    await o.follow_company({ ticker: 'MSFT', company: 'Microsoft' });
+    await expect(o.discard_company({ ticker: 'MSFT', reason: 'r', comebackIf: 'c' })).rejects.toThrow(/owned/);
+    await o.record_sale(inputs.record_sale.parse({ date: '2026-12-08', ticker: 'MSFT', company: 'Microsoft', shares: 2.5, price: 450, fee: 1 }));
+    expect((await o.discard_company({ ticker: 'MSFT', reason: 'r', comebackIf: 'c' })).discarded.ticker).toBe('MSFT');
+  });
+
+  it('records dividends and contributions', async () => {
+    const d = await o.record_dividend(inputs.record_dividend.parse({ date: '2026-12-08', ticker: 'MSFT', company: 'Microsoft', gross: 2, taxForeign: 0.3 }));
+    expect(d.net).toBeCloseTo(1.7, 9);
+    expect(d.cashAfter).toBe(601.7);
+    await expect(o.record_dividend(inputs.record_dividend.parse({ date: '2026-12-08', ticker: 'MSFT', company: 'Microsoft', gross: 1, taxForeign: 2 }))).rejects.toThrow();
+    const before = (await store.list('accounts')).find((a) => a.id === 'fons')!.items[0]!;
+    await o.record_contribution(inputs.record_contribution.parse({ date: '2026-12-08', accountId: 'fons', item: before.name, amount: 100 }));
+    expect((await store.list('accounts')).find((a) => a.id === 'fons')!.items[0]).toEqual({ ...before, value: before.value + 100, invested: before.invested! + 100 });
+    expect((await o.get_portfolio()).computed.realized.netDividends).toBeCloseTo(1.7, 9);
   });
 
   it('record_purchase with an unknown tranche records nothing', async () => {
@@ -137,7 +167,7 @@ describe('MCP protocol', () => {
   it('lists all tools with the right annotations', async () => {
     const { tools } = await (await connect()).listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(['add_news', 'add_opportunities', 'cleanup', 'discard_company', 'follow_company', 'get_portfolio',
-      'record_purchase', 'save_analysis', 'set_events', 'update_account', 'update_plan', 'update_prices']);
+      'record_contribution', 'record_dividend', 'record_purchase', 'record_sale', 'save_analysis', 'set_events', 'update_account', 'update_plan', 'update_prices']);
     const by = Object.fromEntries(tools.map((t) => [t.name, t.annotations]));
     expect(by.cleanup?.destructiveHint).toBe(true);
     expect(by.discard_company?.destructiveHint).toBe(true);
