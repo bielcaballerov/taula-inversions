@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { kinds, makeBackup, parseBackup, type Entity, type Kind } from '@inversions/shared';
+import { kinds, makeBackup, parseBackup, stockCap, type Entity, type Kind } from '@inversions/shared';
 import { DEMO, supabase, todayLocal, type Data } from '../data';
 import { bioName, lockEnabled, passkeyError, passkeysSupported, setLockEnabled, verifyOnDevice } from '../faceid';
-import { dmy } from '../format';
-import { BackBar } from '../BackBar';
+import { dmy, parseNum, showNum } from '../format';
+import { TopBar } from '../ui';
 import { getKey, refreshPrices, setKey } from '../quotes';
 
 type Put = <K extends Kind>(kind: K, items: Entity[K][]) => Promise<void>;
@@ -52,7 +52,9 @@ export function Ajustos({ data, put }: { data: Data; put: Put }) {
 
   return (
     <>
-      <BackBar to="#/perfil" label="Perfil" title="Ajustos" />
+      <TopBar back={{ to: '#/perfil', label: 'Compte' }} title="Ajustos" />
+
+      <Sostre data={data} put={put} />
 
       <FaceId />
 
@@ -85,6 +87,28 @@ export function Ajustos({ data, put }: { data: Data; put: Put }) {
         {backupMsg && <p className={backupMsg.ok ? 'ok' : 'error'} role="status">{backupMsg.text}</p>}
       </section>
     </>
+  );
+}
+
+function Sostre({ data, put }: { data: Data; put: <K extends Kind>(kind: K, items: Entity[K][]) => Promise<void> }) {
+  const cfg = data.config[0];
+  const [text, setText] = useState<string | null>(null);
+  const [msg, setMsg] = useState<Msg>(null);
+  if (!cfg) return null;
+  const n = parseNum(text ?? '');
+  const save = async () => {
+    try { await put('config', [{ ...cfg, rules: { ...cfg.rules, stockCapEur: n } }]); setText(null); setMsg({ ok: true, text: 'Sostre desat.' }); }
+    catch { setMsg({ ok: false, text: "No s'ha pogut desar. Comprova la connexió." }); }
+  };
+  return (
+    <section className="section form" aria-labelledby="h-cap">
+      <div className="section-head"><h2 id="h-cap">Sostre d'accions</h2></div>
+      <label className="field">Màxim de diners que vols posar en accions, en euros
+        <input inputMode="decimal" value={text ?? showNum(stockCap(cfg))} onChange={(e) => { setText(e.target.value); setMsg(null); }} />
+      </label>
+      <button className="btn primary" type="button" style={{ alignSelf: 'flex-start' }} onClick={save} disabled={text === null || !(n > 0)}>Desa el sostre</button>
+      {msg && <p className={msg.ok ? 'ok' : 'error'} role="status">{msg.text}</p>}
+    </section>
   );
 }
 
@@ -150,7 +174,7 @@ function FaceId() {
             <div className="row" key={k.id}>
               <div className="row-main">
                 <span className="name">{k.friendly_name || 'Passkey'}</span>
-                <span className="sub">Afegida el {dmy(k.created_at.slice(0, 10))}{k.last_used_at ? ` · feta servir el ${dmy(k.last_used_at.slice(0, 10))}` : ''}</span>
+                <span className="sub">Afegida el {dmy(k.created_at.slice(0, 10))}{k.last_used_at ? `, feta servir el ${dmy(k.last_used_at.slice(0, 10))}` : ''}</span>
               </div>
               <button className="link" type="button" onClick={() => remove(k)} disabled={busy}>Treu</button>
             </div>

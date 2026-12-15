@@ -143,6 +143,8 @@ export const Config = z.object({
     capPct: z.number().min(0).max(100),
     minTranche: eur.nonnegative(),
     fee: eur.nonnegative(),
+    /** Most money to put in individual shares. Optional: see stockCap(). */
+    stockCapEur: eur.positive().optional(),
   }),
   goals: z.object({
     netWorth: eur.positive(),

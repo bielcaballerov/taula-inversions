@@ -1,8 +1,8 @@
-import { TickerAvatar } from '../Avatar';
+import { TickerAvatar } from '../brand';
 import { useState } from 'react';
 import { positions, simulateCapital } from '@inversions/shared';
 import type { Data } from '../data';
-import { BackBar } from '../BackBar';
+import { TopBar } from '../ui';
 import { eur, parseNum, pct } from '../format';
 
 export function Capital({ data }: { data: Data }) {
@@ -17,14 +17,14 @@ export function Capital({ data }: { data: Data }) {
   const [picked, setChosen] = useState<string[] | null>(null);
   const chosen = picked ?? pos.map((p) => p.ticker);
 
-  if (!cfg) return <><BackBar to="#/pla" label="Pla de compres" title="Capital nou" /><p className="muted">Falta la configuració.</p></>;
+  if (!cfg) return <><TopBar back={{ to: '#/pla', label: 'Pla de compres' }} title="Capital nou" /><p className="muted">Falta la configuració.</p></>;
   const capital = parseNum(amount);
   const sim = Number.isFinite(capital) && capital > 0 ? simulateCapital(values, chosen, capital, cfg.rules) : null;
   const toggle = (t: string) => setChosen(chosen.includes(t) ? chosen.filter((x) => x !== t) : [...chosen, t]);
 
   return (
     <>
-      <BackBar to="#/pla" label="Pla de compres" title="Capital nou" />
+      <TopBar back={{ to: '#/pla', label: 'Pla de compres' }} title="Capital nou" />
       <p className="note">Una simulació de les teves regles, no una recomanació. Decideixes tu si compres, què i quan.</p>
 
       <label className="field">Si afegeixo (€)<input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
@@ -47,10 +47,10 @@ export function Capital({ data }: { data: Data }) {
           {sim.allocations.length === 0 && <p className="muted">Amb aquestes regles no es pot fer cap tram.</p>}
           {sim.allocations.map((a) => (
             <div key={a.ticker} className="row">
-              <TickerAvatar ticker={a.ticker} company={names.get(a.ticker)} />
+              <TickerAvatar ticker={a.ticker} />
               <div className="row-main">
                 <span className="name">{names.get(a.ticker)}</span>
-                <span className="sub">Ara {eur(values[a.ticker] ?? 0)} · després {eur(a.valueAfter)} ({pct(a.weightAfter, false)} de les accions)</span>
+                <span className="sub">Ara {eur(values[a.ticker] ?? 0)}, després {eur(a.valueAfter)} ({pct(a.weightAfter, false)} de les accions)</span>
               </div>
               <div className="row-end"><span className="name">{eur(a.amount)}</span><span className="sub">inclou {eur(a.fee)} de comissió</span></div>
             </div>

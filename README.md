@@ -7,10 +7,10 @@ Claude hi llegeix i hi escriu a través d'un servidor MCP propi (`/cartera`, `/n
 > **No és assessorament financer.** És una eina per entendre la teva situació. No recomana comprar ni vendre, i ningú pot saber per endavant què pujarà.
 
 <p>
-  <img src="docs/screenshots/mobil-inici.png" width="200" alt="Inici: patrimoni, gràfic i alertes">
-  <img src="docs/screenshots/mobil-cartera.png" width="200" alt="Cartera: rendiment i posicions">
+  <img src="docs/screenshots/mobil-inici.png" width="200" alt="Inici: patrimoni, proper tram i guanys">
+  <img src="docs/screenshots/mobil-cartera.png" width="200" alt="Cartera: posicions per tipus">
   <img src="docs/screenshots/mobil-noticies.png" width="200" alt="Notícies amb impacte, rumors i fonts">
-  <img src="docs/screenshots/mobil-seguiment.png" width="200" alt="Seguiment: tendència d'una empresa">
+  <img src="docs/screenshots/mobil-seguiment.png" width="200" alt="Seguiment: preus de les empreses que segueixes">
 </p>
 <img src="docs/screenshots/ordinador-inici.png" width="820" alt="Inici a l'ordinador">
 

@@ -1,109 +1,61 @@
-import { TickerAvatar } from '../Avatar';
 import { useState } from 'react';
-import { alerts, performanceSeries, positions, DEFAULT_ACCOUNT, type SeriesPoint } from '@inversions/shared';
+import { changeOver, daysBetween, groupHoldings, holdings, tickerSeries, totals, STALE_DAYS, type Account, type Holding } from '@inversions/shared';
 import type { Data } from '../data';
-import { Chart } from '../Chart';
-import { IconAlert } from '../icons';
-import { dayMonth, eur, num, pct, signedEur, tone } from '../format';
+import { AccountDialog } from '../AccountDialog';
+import { holdingColors, HoldingAvatar, TYPES } from '../brand';
+import { Badge, Card, PERIODS, Periods, Tabs, TopBar, type Period } from '../ui';
+import { dmy, eur, num, signedEur, tone } from '../format';
 
-export function Cartera({ data, today }: { data: Data; today: string }) {
-  const stockAccounts = data.accounts.filter((a) => a.type === 'accions');
-  const [accountId, setAccountId] = useState<string | null>(null);
-  const [scrub, setScrub] = useState<SeriesPoint | null>(null);
-  const cfg = data.config[0];
+export const CarteraTabs = ({ current }: { current: string }) => <Tabs label="Cartera" current={current} items={[['#/cartera', 'Posicions'], ['#/seguiment', 'En seguiment'], ['#/compres', 'Compres']]} />;
 
-  const purchases = accountId ? data.purchases.filter((p) => (p.accountId ?? DEFAULT_ACCOUNT) === accountId) : data.purchases;
-  const pos = positions(purchases, data.prices).sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
-  const value = pos.reduce((s, p) => s + (p.value ?? 0), 0);
-  const invested = pos.reduce((s, p) => s + p.invested, 0);
-  const pl = value - invested;
-  const series = performanceSeries(purchases, data.prices, data.history, today);
-  const lastPct = series.at(-1)?.v ?? 0;
-  const pending = data.plan.filter((t) => t.status === 'Pendent').sort((a, b) => (a.fromDate ?? '9999').localeCompare(b.fromDate ?? '9999'));
-  const warnings = cfg ? alerts({ accounts: data.accounts, purchases: data.purchases, prices: data.prices, plan: data.plan, config: cfg, today })
-    .filter((w) => w.kind === 'pes' || w.kind === 'tema' || w.kind === 'preu' || (w.kind === 'antic' && w.message.startsWith('El preu'))) : [];
+/** A holding in a list: shares open their page, everything else opens the account to edit it. */
+export function HoldingRow({ h, color, onEdit, change }: { h: Holding; color: string; onEdit: () => void; change?: { pct: number; eur: number } | null }) {
+  const gain = h.priced && h.invested ? { eur: h.value - h.invested, pct: (h.value / h.invested - 1) * 100 } : null;
+  const g = change === undefined ? gain : change;
+  const inner = (
+    <>
+      <HoldingAvatar h={h} color={color} />
+      <span className="row-main"><span className="name">{h.name}</span><span className="sub">{h.ticker ? `${num(h.shares!)} × ${h.price ? eur(h.price) : 'sense preu'}` : h.type === 'efectiu' ? 'Efectiu' : h.invested === null ? 'Falta què hi has posat' : `Posat ${eur(h.invested)}`}</span></span>
+      <span className="row-end"><span className="name">{h.priced ? eur(h.value) : 'Sense preu'}</span>
+        {g ? <span className={`sub ${tone(g.eur)}`}>{signedEur(g.eur)} <Badge v={g.pct} /></span> : change === null && h.type !== 'efectiu' ? <span className="sub">Sense historial</span> : null}</span>
+    </>
+  );
+  return h.ticker ? <a className="row" href={`#/empresa/${encodeURIComponent(h.ticker)}`}>{inner}</a> : <button className="row" onClick={onEdit}>{inner}</button>;
+}
 
+export function Cartera({ data, today, put }: { data: Data; today: string; put: (k: 'accounts', a: Account[]) => Promise<void> }) {
+  const [editing, setEditing] = useState<Account | null>(null);
+  const [period, setPeriod] = useState<Period>('Màx');
+  const list = holdings(data.accounts, data.purchases, data.prices);
+  const color = holdingColors(list);
+  const change = (h: Holding) => {
+    if (period === 'Màx') return undefined;
+    if (!h.ticker) return null;
+    const c = changeOver(tickerSeries(h.ticker, data.history, data.prices), today, PERIODS[period]!);
+    return c && { pct: c.pct, eur: (c.to.v - c.from.v) * h.shares! };
+  };
+  const priced = list.filter((h) => h.ticker && h.priced).map((h) => data.prices.find((p) => p.ticker === h.ticker)!);
   return (
     <>
-      <div className="topbar"><span className="title">Cartera</span><a className="btn primary" href="#/compres" style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none', fontSize: 15 }}>Registrar compra</a></div>
-
-      {stockAccounts.length > 1 && (
-        <div className="chips" role="group" aria-label="Compte">
-          <button className="chip" aria-pressed={accountId === null} onClick={() => setAccountId(null)}>Tots</button>
-          {stockAccounts.map((a) => <button key={a.id} className="chip" aria-pressed={accountId === a.id} onClick={() => setAccountId(a.id)}>{a.name}</button>)}
-        </div>
-      )}
-
-      <div className="figure">
-        <span className="label">Valor de les accions</span>
-        <span className="value">{eur(value)}</span>
-        <span className={`change ${tone(scrub ? scrub.v : pl)}`}>
-          {scrub ? `${pct(scrub.v)} el ${dayMonth(scrub.d)}` : `${signedEur(pl)} · ${invested ? pct((pl / invested) * 100) : '—'} des de la primera compra`}
-        </span>
-      </div>
-
-      <div className="chart-block">
-        <Chart points={series} tone={tone(lastPct) as 'gain' | 'loss' | ''} baseline={0} height={170} onScrub={setScrub}
-          markers={[...new Set(purchases.map((p) => p.date))]}
-          label={`Rendiment de les accions des de la primera compra: ${pct(lastPct)}.`} />
-        <p className="chart-note">Rendiment en %. Els cercles són les teves compres; la línia de punts és el 0 %. Invertit: {eur(invested)}.</p>
-      </div>
-
-      <section className="section" aria-labelledby="h-pos">
-        <div className="section-head"><h2 id="h-pos">Posicions</h2></div>
-        {pos.length === 0 && <p className="muted">Encara no hi ha cap compra.</p>}
-        {pos.map((p) => {
-          const over = p.weight !== null && cfg && p.weight > cfg.rules.maxWeight;
+      <TopBar title="Cartera" />
+      <CarteraTabs current="#/cartera" />
+      <Periods value={period} onChange={setPeriod} />
+      {period !== 'Màx' && <p className="chart-note">Canvi del preu de cada acció en aquest període, o des del primer preu guardat si n'hi ha menys.</p>}
+      {list.length === 0 && <p className="muted">Encara no hi ha res. Registra la primera compra amb el botó +.</p>}
+      <div className="columns">
+        {groupHoldings(list, (h) => h.type).map((g) => {
+          const type = g.id as keyof typeof TYPES, t = totals(g.items);
+          const stale = [...new Set(g.items.map((h) => h.accountId))].map((id) => data.accounts.find((a) => a.id === id)).filter((a): a is Account => !!a && type !== 'accions' && daysBetween(a.asOf, today) > STALE_DAYS);
           return (
-            <div key={p.ticker} className="row">
-              <TickerAvatar ticker={p.ticker} company={p.company} />
-              <div className="row-main">
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-                  <span className="name">{p.company}</span>
-                  <span className="name" style={{ fontVariantNumeric: 'tabular-nums' }}>{p.value === null ? 'Sense preu' : eur(p.value)}</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-                  <span className="sub">{p.ticker} · {num(p.shares)} acc. · {p.price ? eur(p.price.priceEur) : '—'}</span>
-                  {p.pl !== null && <span className={`sub ${tone(p.pl)}`}>{signedEur(p.pl)} · {pct(p.plPct!)}</span>}
-                </div>
-                {p.price && <span className="sub">Preu del {dayMonth(p.price.asOf)} · {p.price.source}</span>}
-                {p.weight !== null && (
-                  <div className={over ? 'weight over' : 'weight'} role="meter" aria-valuenow={Math.round(p.weight)} aria-valuemin={0} aria-valuemax={100}
-                    aria-label={`Pes ${pct(p.weight, false)}${over ? `, per sobre del màxim del ${cfg!.rules.maxWeight} %` : ''}`}>
-                    <div style={{ width: `${p.weight}%` }} />
-                  </div>
-                )}
-              </div>
-            </div>
+            <Card key={g.id} title={TYPES[type].label} aside={<span className="head-total"><b>{eur(g.value)}</b>{period === 'Màx' && t.pct !== null && <Badge v={t.pct} />}</span>}
+              note={stale.length ? <span className="warn">Dades del {dmy(stale[0]!.asOf)}. Toca una fila per actualitzar-les.</span>
+                : type === 'accions' && priced.length ? `Preus del ${[...new Set(priced.map((p) => dmy(p.asOf)))].join(', ')}. Font: ${[...new Set(priced.map((p) => p.source))].join(', ')}.` : undefined}>
+              {g.items.map((h) => <HoldingRow key={h.id} h={h} color={color(h.id)} change={change(h)} onEdit={() => setEditing(data.accounts.find((a) => a.id === h.accountId) ?? null)} />)}
+            </Card>
           );
         })}
-      </section>
-
-      {warnings.length > 0 && (
-        <div className="alert" role="note"><IconAlert /><ul>{warnings.map((w) => <li key={w.message}>{w.message}</li>)}</ul></div>
-      )}
-
-      {pending.length > 0 && (
-        <section className="section" aria-labelledby="h-plan">
-          <div className="section-head">
-            <h2 id="h-plan">Pla de compres</h2>
-            <a className="muted tap" style={{ fontSize: 14 }} href="#/pla">{eur(pending.reduce((s, t) => s + t.amount, 0))} pendents · Gestionar</a>
-          </div>
-          {pending.map((t) => {
-            const [day, month] = t.fromDate ? dayMonth(t.fromDate).split(' ') : ['—', 'sense data'];
-            return (
-              <div key={t.id} className="row">
-                <span className="plan-date"><b>{day}</b><span>{month}</span></span>
-                <div className="row-main">
-                  <span className="name" style={{ fontSize: 15 }}>{t.company} · tram {t.tranche}</span>
-                  <span className="sub">{t.condition}</span>
-                </div>
-                <span className="name" style={{ fontSize: 15 }}>{eur(t.amount)}</span>
-              </div>
-            );
-          })}
-        </section>
-      )}
+      </div>
+      {editing && <AccountDialog account={editing} onClose={() => setEditing(null)} onSave={(a) => put('accounts', [a])} />}
     </>
   );
 }

@@ -1,58 +1,82 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { PlanTranche } from '@inversions/shared';
+import { capUsage, daysBetween, holdings, monthlyPurchases, PlanTranche, stockCap } from '@inversions/shared';
 import type { Data } from '../data';
-import { BackBar } from '../BackBar';
+import { Bars } from '../Bars';
+import { holdingColors, TickerAvatar } from '../brand';
 import { IconClose } from '../icons';
-import { dayMonth, eur, parseNum, showNum } from '../format';
+import { Card, Tile, TopBar } from '../ui';
+import { dayMonth, eur, eur0, MONTH_NAMES, parseNum, showNum, weekdayDay } from '../format';
 
 const STATUSES = ['Pendent', 'Fet', 'Descartat'] as const;
 
-export function Pla({ data, put }: { data: Data; put: (k: 'plan', t: PlanTranche[]) => Promise<void> }) {
+export function Pla({ data, today, put }: { data: Data; today: string; put: (k: 'plan', t: PlanTranche[]) => Promise<void> }) {
   const [editing, setEditing] = useState<PlanTranche | 'new' | null>(null);
-  const fee = data.config[0]?.rules.fee ?? 0;
-  const pending = data.plan.filter((t) => t.status === 'Pendent');
+  const cfg = data.config[0];
+  const fee = cfg?.rules.fee ?? 0;
+  const byDate = (a: PlanTranche, b: PlanTranche) => (a.fromDate ?? '9999').localeCompare(b.fromDate ?? '9999');
+  const pending = data.plan.filter((t) => t.status === 'Pendent').sort(byDate);
   const need = pending.reduce((s, t) => s + t.amount + fee, 0);
   const cash = data.accounts.filter((a) => a.type === 'accions').reduce((s, a) => s + a.cash, 0);
-  const byDate = (a: PlanTranche, b: PlanTranche) => (a.fromDate ?? '9999').localeCompare(b.fromDate ?? '9999');
+  const monthly = data.accounts.reduce((s, a) => s + a.monthly, 0);
+  const use = cfg ? capUsage(data.purchases, data.plan, stockCap(cfg)) : null;
+  const next = pending.find((t) => t.fromDate);
+  const inDays = next ? daysBetween(today, next.fromDate!) : 0;
+  const color = holdingColors(holdings(data.accounts, data.purchases, data.prices));
+  const name = (t: string) => [...data.purchases, ...data.plan].find((x) => x.ticker === t)?.company ?? t;
+  const months = monthlyPurchases(data.purchases, data.plan, today);
+  const groups = new Map<string, PlanTranche[]>();
+  for (const t of pending) { const k = t.fromDate?.slice(0, 7) ?? ''; groups.set(k, [...(groups.get(k) ?? []), t]); }
+  const events = (cfg?.events ?? []).filter((e) => e.date >= today).sort((a, b) => (a.date + (a.time ?? '')).localeCompare(b.date + (b.time ?? '')));
+
+  const row = (t: PlanTranche) => (
+    <button key={t.id} className="row" onClick={() => setEditing(t)}>
+      <TickerAvatar ticker={t.ticker} />
+      <span className="row-main"><span className="name">{t.company}, tram {t.tranche}</span><span className="sub">{t.condition}</span>{t.note && <span className="sub">{t.note}</span>}</span>
+      <span className="row-end"><span className="name">{eur0(t.amount)}</span><span className="sub">{t.fromDate ? dayMonth(t.fromDate) : 'Sense data'}</span></span>
+    </button>
+  );
 
   return (
     <>
-      <BackBar to="#/cartera" label="Cartera" title="Pla de compres" />
-
-      <div className="card">
-        <div className="card-head"><strong>Pendent</strong><span>{eur(need)} amb comissions</span></div>
-        <p>Efectiu disponible per a accions: {eur(cash)}. {need > cash ? `Hi falten ${eur(need - cash)}.` : `En sobren ${eur(cash - need)}.`}</p>
+      <TopBar title="Pla de compres" />
+      <dl className="tiles four">
+        <Tile label="Trams pendents" value={eur0(use?.pending ?? need)} />
+        <Tile label="Lliure fins al sostre" value={use ? eur0(use.free) : 'Sense sostre'} tone="accent" />
+        <Tile label="Aportació mensual" value={eur0(monthly)} />
+        <Tile label="Proper tram" value={!next ? 'Cap data' : inDays < 0 ? 'Ja toca' : inDays === 0 ? 'Avui' : inDays === 1 ? 'Demà' : dayMonth(next.fromDate!)} />
+      </dl>
+      <div className="split">
+        <div className="stack">
+          {months.length > 0 && <Card title="Compres d'accions" note="Per mes, amb comissions. Ratllat: trams pendents amb data."><Bars months={months} color={color} name={name} /></Card>}
+          <Card title="Trams pendents" aside={<button className="accent" onClick={() => setEditing('new')}>Nou tram</button>}
+            note={pending.length ? `Calen ${eur(need)} amb comissions i tens ${eur(cash)} per a accions. ${need > cash ? `Hi falten ${eur(need - cash)}.` : `En sobren ${eur(cash - need)}.`}` : undefined}>
+            {pending.length === 0 && <p className="muted">No hi ha cap tram pendent. Crea'n un amb «Nou tram».</p>}
+            {[...groups].map(([k, list]) => (
+              <div key={k} className="month">
+                <div className="month-head"><h3>{k ? `${MONTH_NAMES[Number(k.slice(5)) - 1]} ${k.slice(0, 4)}` : 'Amb condició'}</h3><b className="accent-text">{eur0(list.reduce((s, t) => s + t.amount, 0))}</b></div>
+                <div className="month-line" aria-hidden="true">{list.map((t) => <i key={t.id} style={{ flex: t.amount, background: color(t.ticker) }} />)}</div>
+                {list.map(row)}
+              </div>
+            ))}
+          </Card>
+          <a className="btn" href="#/capital">Simular capital nou</a>
+        </div>
+        <div className="stack">
+          <Card title="Properes dates">
+            {events.length === 0 && <p className="muted">No hi ha dates guardades. Les afegeix Claude quan fas servir /noticies-borsa.</p>}
+            {events.map((e) => (
+              <div key={e.date + e.label} className="row">
+                {e.ticker ? <TickerAvatar ticker={e.ticker} size={36} /> : <span className="avatar plain" style={{ width: 36, height: 36 }} aria-hidden="true">{Number(e.date.slice(8))}</span>}
+                <span className="row-main"><span className="name">{e.date === today ? 'Avui' : weekdayDay(e.date)}{e.time ? `, ${e.time}` : ''}</span><span className="sub">{e.label}</span></span>
+              </div>
+            ))}
+          </Card>
+          {(['Fet', 'Descartat'] as const).map((st) => {
+            const list = data.plan.filter((t) => t.status === st).sort(byDate);
+            return list.length > 0 && <Card key={st} title={st === 'Fet' ? 'Trams fets' : 'Trams descartats'}>{list.map(row)}</Card>;
+          })}
+        </div>
       </div>
-
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-        <button className="btn primary" onClick={() => setEditing('new')}>Nou tram</button>
-        <a className="btn" href="#/capital" style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>Simular capital nou</a>
-      </div>
-
-      {STATUSES.map((st) => {
-        const list = data.plan.filter((t) => t.status === st).sort(byDate);
-        if (!list.length) return null;
-        return (
-          <section key={st} className="section" aria-labelledby={`h-${st}`}>
-            <div className="section-head"><h2 id={`h-${st}`}>{st === 'Pendent' ? 'Pendents' : st === 'Fet' ? 'Fets' : 'Descartats'}</h2></div>
-            {list.map((t) => {
-              const [day, month] = t.fromDate ? dayMonth(t.fromDate).split(' ') : ['—', 'sense data'];
-              return (
-                <button key={t.id} className="row" onClick={() => setEditing(t)} aria-label={`Editar ${t.company}, tram ${t.tranche}`}>
-                  <span className="plan-date"><b>{day}</b><span>{month}</span></span>
-                  <span className="row-main">
-                    <span className="name" style={{ fontSize: 15 }}>{t.company} · tram {t.tranche}</span>
-                    <span className="sub">{t.condition}</span>
-                    {t.note && <span className="sub">{t.note}</span>}
-                  </span>
-                  <span className="name" style={{ fontSize: 15 }}>{eur(t.amount)}</span>
-                </button>
-              );
-            })}
-          </section>
-        );
-      })}
-
       {editing && <TrancheDialog tranche={editing === 'new' ? null : editing} data={data} onClose={() => setEditing(null)} onSave={(t) => put('plan', [t])} />}
     </>
   );
@@ -87,7 +111,7 @@ function TrancheDialog({ tranche, data, onClose, onSave }: { tranche: PlanTranch
     <dialog ref={ref} onClose={onClose} aria-labelledby="t-title">
       <form className="dialog-body" onSubmit={submit}>
         <div className="dialog-head">
-          <h2 id="t-title">{tranche ? `${tranche.company} · tram ${tranche.tranche}` : 'Nou tram'}</h2>
+          <h2 id="t-title">{tranche ? `${tranche.company}, tram ${tranche.tranche}` : 'Nou tram'}</h2>
           <button type="button" className="icon-btn" aria-label="Tanca" onClick={onClose}><IconClose /></button>
         </div>
         <div className="grid2">

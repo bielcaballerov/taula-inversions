@@ -13,15 +13,26 @@ import { Compres } from './screens/Compres';
 import { Pla } from './screens/Pla';
 import { Capital } from './screens/Capital';
 import { Analisis } from './screens/Analisis';
-import { IconChart, IconEye, IconHome, IconNews, IconUser, Mark } from './icons';
+import { Empresa } from './screens/Empresa';
+import { Analisi } from './screens/Analisi';
+import { AccountDialog } from './AccountDialog';
+import { Cerca } from './Cerca';
+import { TypeAvatar } from './brand';
+import { TopBar } from './ui';
+import { dmy, eur } from './format';
+import { accountValue, type Account } from '@inversions/shared';
+import { CalendarCheck, ChartNoAxesCombined, ChartPie, Layers, Newspaper, Plus } from 'lucide-react';
+import { Mark } from './icons';
 
 const ROUTES = [
-  { path: '', label: 'Inici', icon: <IconHome /> },
-  { path: 'cartera', label: 'Cartera', icon: <IconChart /> },
-  { path: 'noticies', label: 'Notícies', icon: <IconNews /> },
-  { path: 'seguiment', label: 'Seguiment', icon: <IconEye /> },
-  { path: 'perfil', label: 'Perfil', icon: <IconUser /> },
+  { path: '', label: 'Inici', Icon: ChartNoAxesCombined },
+  { path: 'cartera', label: 'Cartera', Icon: Layers },
+  { path: 'pla', label: 'Pla', Icon: CalendarCheck },
+  { path: 'analisi', label: 'Anàlisi', Icon: ChartPie },
+  { path: 'noticies', label: 'Notícies', Icon: Newspaper },
 ] as const;
+// Sub-screens light up their parent in the navigation.
+const PARENT: Record<string, string> = { compres: 'cartera', seguiment: 'cartera', empresa: 'cartera', capital: 'pla', analisis: 'analisi' };
 
 const routeFromHash = () => location.hash.replace(/^#\/?/, '');
 
@@ -44,32 +55,37 @@ function Shell({ session }: { session: Session }) {
   useAutoQuotes(data, status, put);
   const today = todayLocal();
 
-  const [section, param] = route.split('/');
-  // Sub-screens light up their parent in the navigation.
-  const navRoute = ({ compres: 'cartera', pla: 'cartera', capital: 'cartera', analisis: 'perfil', ajustos: 'perfil' } as Record<string, string>)[section!] ?? section;
+  const [section = '', rawParam] = route.split('/');
+  const param = rawParam ? decodeURIComponent(rawParam) : null;
+  const active = PARENT[section] ?? section;
 
   let screen: ReactNode;
-  if (route === 'cartera') screen = <Cartera data={data} today={today} />;
+  if (section === 'cartera') screen = <Cartera data={data} today={today} put={put} />;
+  else if (section === 'empresa' && param) screen = <Empresa key={param} data={data} today={today} ticker={param} />;
+  else if (section === 'seguiment') screen = <Seguiment data={data} today={today} follow={follow} />;
   else if (section === 'compres') screen = <Compres data={data} put={put} />;
-  else if (section === 'pla') screen = <Pla data={data} put={put} />;
+  else if (section === 'pla') screen = <Pla data={data} today={today} put={put} />;
   else if (section === 'capital') screen = <Capital data={data} />;
-  else if (section === 'analisis') screen = <Analisis data={data} today={today} ticker={param ? decodeURIComponent(param) : null} />;
-  else if (route === 'ajustos') screen = <Ajustos data={data} put={put} />;
-  else if (route === 'perfil') screen = <Perfil session={session} />;
-  else if (route === 'noticies') screen = <Noticies data={data} today={today} follow={follow} />;
-  else if (route === 'seguiment') screen = <Seguiment data={data} today={today} follow={follow} />;
+  else if (section === 'analisis' && param) screen = <Analisis data={data} today={today} ticker={param} />;
+  else if (section === 'analisi' || section === 'analisis') screen = <Analisi data={data} tab={section === 'analisis' ? 'empreses' : param ?? 'posicions'} />;
+  else if (section === 'ajustos') screen = <Ajustos data={data} put={put} />;
+  else if (section === 'perfil') screen = <Perfil session={session} accounts={data.accounts} value={(a) => accountValue(a, data.purchases, data.prices)} put={put} />;
+  else if (section === 'noticies') screen = <Noticies data={data} today={today} tab={param ?? 'cartera'} follow={follow} />;
   else screen = <Inici data={data} today={today} put={put} status={status} />;
 
   return (
-    <>
+    <div className="shell">
       <nav className="nav" aria-label="Seccions">
         <span className="brand"><Mark />Inversions</span>
-        {ROUTES.map((r) => (
-          <a key={r.path} href={`#/${r.path}`} aria-current={navRoute === r.path ? 'page' : undefined}>{r.icon}{r.label}</a>
+        {ROUTES.map(({ path, label, Icon }) => (
+          <a key={path} href={`#/${path}`} aria-current={active === path ? 'page' : undefined}><Icon size={21} aria-hidden="true" />{label}</a>
         ))}
+        <a className="btn primary nav-add" href="#/compres"><Plus size={18} aria-hidden="true" />Registrar compra</a>
       </nav>
-      <main className="main">{screen}</main>
-    </>
+      <main className={['', 'cartera', 'empresa', 'seguiment', 'compres', 'pla', 'analisi'].includes(section) ? 'main wide' : 'main'}>{screen}</main>
+      {['', 'cartera', 'seguiment', 'pla'].includes(section) && <a className="fab" href="#/compres" aria-label="Registrar una compra"><Plus size={26} aria-hidden="true" /></a>}
+      <Cerca data={data} />
+    </div>
   );
 }
 
@@ -146,21 +162,31 @@ function LockGate({ session, children }: { session: Session; children: ReactNode
   );
 }
 
-function Perfil({ session }: { session: Session }) {
+function Perfil({ session, accounts, value, put }: { session: Session; accounts: Account[]; value: (a: Account) => number; put: (k: 'accounts', a: Account[]) => Promise<void> }) {
+  const [editing, setEditing] = useState<Account | null>(null);
   return (
     <>
-      <div className="topbar"><span className="title">Perfil</span></div>
-      <section className="section menu" aria-label="Eines">
-        {[['#/compres', 'Compres', 'Registrar una compra i historial'], ['#/pla', 'Pla de compres', 'Trams pendents, fets i descartats'],
-          ['#/capital', 'Capital nou', 'Simular com repartir diners nous'], ['#/analisis', 'Anàlisis', "Fitxes d'empreses fetes amb Claude"], ['#/ajustos', 'Ajustos', 'Preus sense Claude i còpia de seguretat']].map(([href, name, sub]) => (
-          <a key={href} className="row" href={href}><span className="row-main"><span className="name">{name}</span><span className="sub">{sub}</span></span><span className="chev" aria-hidden="true">›</span></a>
+      <TopBar back={{ to: '#/', label: 'Inici' }} title="Compte" />
+      <section className="section" aria-labelledby="h-acc">
+        <div className="section-head"><h2 id="h-acc">Comptes</h2><span className="muted small">Toca per editar</span></div>
+        {accounts.map((a) => (
+          <button key={a.id} className="row" onClick={() => setEditing(a)}>
+            <TypeAvatar type={a.type} size={40} />
+            <span className="row-main"><span className="name">{a.name}</span><span className="sub">Dades del {dmy(a.asOf)}</span></span>
+            <span className="row-end"><span className="name">{eur(value(a))}</span>{a.monthly > 0 && <span className="sub">{eur(a.monthly)} al mes</span>}</span>
+          </button>
+        ))}
+      </section>
+      <section className="section" aria-label="Eines">
+        {[['#/capital', 'Simular capital nou', 'Com repartir diners nous amb les teves regles'], ['#/analisis', "Anàlisis d'empreses", 'Fitxes fetes amb Claude'], ['#/ajustos', 'Ajustos', 'Sostre, Face ID, preus i còpia de seguretat']].map(([href, name, sub]) => (
+          <a key={href} className="row" href={href}><span className="row-main"><span className="name">{name}</span><span className="sub">{sub}</span></span></a>
         ))}
       </section>
       <section className="section">
-        <div className="row"><div className="row-main"><span className="name">Compte</span><span className="sub">{session.user.email}</span></div></div>
-        <div className="row"><button className="btn" onClick={() => signOut(session)}>Tanca la sessió</button></div>
+        <div className="row"><div className="row-main"><span className="name">Sessió</span><span className="sub">{session.user.email}</span></div><button className="btn" onClick={() => signOut(session)}>Tanca la sessió</button></div>
       </section>
       <p className="disclaimer">Eina personal per entendre la teva situació. No és assessorament financer.</p>
+      {editing && <AccountDialog account={editing} onClose={() => setEditing(null)} onSave={(a) => put('accounts', [a])} />}
     </>
   );
 }

@@ -1,8 +1,9 @@
-import { TickerAvatar } from '../Avatar';
+import { TickerAvatar } from '../brand';
 import { useState, type FormEvent } from 'react';
-import { Purchase, applyPurchase, DEFAULT_ACCOUNT, type Entity } from '@inversions/shared';
+import { Purchase, applyPurchase, de, DEFAULT_ACCOUNT, type Entity } from '@inversions/shared';
 import { todayLocal, type Data } from '../data';
-import { BackBar } from '../BackBar';
+import { TopBar } from '../ui';
+import { CarteraTabs } from './Cartera';
 import { dmy, eur, num, parseNum, showNum } from '../format';
 
 type Put = <K extends 'purchases' | 'accounts' | 'plan'>(k: K, items: Entity[K][]) => Promise<void>;
@@ -59,7 +60,7 @@ export function Compres({ data, put }: { data: Data; put: Put }) {
       await put('purchases', [ok.data]);
       await put('accounts', [r.account]);
       if (r.tranche) await put('plan', [r.tranche]);
-      setDone(`Compra registrada: ${num(ok.data.shares)} accions de ${ok.data.company} per ${eur(r.cost)}. Efectiu restant a ${r.account.name}: ${eur(r.cashAfter)}.${r.cashAfter < 0 ? ' És negatiu: revisa l\'efectiu real del compte a Inici.' : ''}`);
+      setDone(`Compra registrada: ${num(ok.data.shares)} accions ${de(ok.data.company)} per ${eur(r.cost)}. Efectiu restant a ${r.account.name}: ${eur(r.cashAfter)}.${r.cashAfter < 0 ? ' És negatiu: revisa l\'efectiu real del compte a Inici.' : ''}`);
       setPlanId(''); setShares(''); setPrice(''); setNote('');
     } catch (err) {
       setError(err instanceof Error && err.message.startsWith('Unknown') ? 'El compte o el tram ja no existeixen.' : "No s'ha pogut desar. Comprova la connexió.");
@@ -70,15 +71,17 @@ export function Compres({ data, put }: { data: Data; put: Put }) {
 
   return (
     <>
-      <BackBar to="#/cartera" label="Cartera" title="Compres" />
+      <TopBar title="Cartera" />
+      <CarteraTabs current="#/compres" />
+      <div className="split">
 
-      <form className="form" onSubmit={submit} aria-labelledby="h-new">
-        <h2 id="h-new" style={{ fontSize: 20, fontWeight: 600 }}>Registrar una compra</h2>
+      <form className="section form" onSubmit={submit} aria-labelledby="h-new">
+        <h2 id="h-new">Registrar una compra</h2>
         {pending.length > 0 && (
           <label className="field">Tram del pla (opcional)
             <select value={planId} onChange={(e) => pickTranche(e.target.value)}>
               <option value="">Cap: compra fora del pla</option>
-              {pending.map((t) => <option key={t.id} value={t.id}>{t.company} · tram {t.tranche} · {eur(t.amount)}</option>)}
+              {pending.map((t) => <option key={t.id} value={t.id}>{t.company}, tram {t.tranche}, {eur(t.amount)}</option>)}
             </select>
           </label>
         )}
@@ -123,16 +126,17 @@ export function Compres({ data, put }: { data: Data; put: Put }) {
           const t = data.plan.find((x) => x.id === p.planId);
           return (
             <div key={p.id} className="row">
-              <TickerAvatar ticker={p.ticker} company={p.company} />
+              <TickerAvatar ticker={p.ticker} />
               <div className="row-main">
                 <span className="name">{p.company}</span>
-                <span className="sub">{dmy(p.date)} · {num(p.shares)} acc. a {eur(p.price)}{t ? ` · tram ${t.tranche}` : ''}{p.note ? ` · ${p.note}` : ''}</span>
+                <span className="sub">{dmy(p.date)}, {num(p.shares)} × {eur(p.price)}{t ? `, tram ${t.tranche}` : ''}{p.note ? `. ${p.note}` : ''}</span>
               </div>
               <div className="row-end"><span className="name">{eur(p.shares * p.price + p.fee)}</span><span className="sub">comissió {eur(p.fee)}</span></div>
             </div>
           );
         })}
       </section>
+      </div>
     </>
   );
 }

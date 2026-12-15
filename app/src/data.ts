@@ -47,7 +47,8 @@ export function useData(userId: string) {
     if (DEMO) {
       const mem = new MemoryStore();
       s = mem;
-      ready = writeCollections(mem, { ...seedToCollections(seed as Seed, todayLocal()), ...(DEMO_EXTRAS?.(todayLocal()) ?? {}) });
+      const own = sessionStorage.getItem('demo-data'); // your own local copy, for design screenshots
+      ready = writeCollections(mem, own ? JSON.parse(own) : { ...seedToCollections(seed as Seed, todayLocal()), ...(DEMO_EXTRAS?.(todayLocal()) ?? {}) });
     } else s = new SupabaseStore(supabase!, userId);
     setStore(s);
 

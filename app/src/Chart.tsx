@@ -1,5 +1,6 @@
-import { useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useId, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { SeriesPoint } from '@inversions/shared';
+import { dayMonth } from './format';
 
 interface Props {
   points: SeriesPoint[];
@@ -10,14 +11,19 @@ interface Props {
   markers?: string[];
   /** Value drawn as a dashed reference line (e.g. 0 %). */
   baseline?: number;
+  /** Soft fill under the line */
+  area?: boolean;
+  /** Writes the highest and lowest value on the chart */
+  format?: (v: number) => string;
   onScrub?: (p: SeriesPoint | null) => void;
 }
 
 const W = 1000; // viewBox width; the SVG stretches horizontally, strokes stay crisp with non-scaling-stroke
-const PAD = 12;
+const PAD = 22;
 
-export function Chart({ points, tone, label, height = 190, markers = [], baseline, onScrub }: Props) {
+export function Chart({ points, tone, label, height = 190, markers = [], baseline, area, format, onScrub }: Props) {
   const [hover, setHover] = useState<number | null>(null);
+  const gid = useId();
   if (!points.length) return <div className="chart-empty" style={{ height }}>Encara no hi ha prou dades per dibuixar el gràfic.</div>;
 
   const t = points.map((p) => Date.parse(p.d));
@@ -30,6 +36,10 @@ export function Chart({ points, tone, label, height = 190, markers = [], baselin
   const d = points.length === 1
     ? `M0 ${y(points[0]!.v)} H${W}`
     : points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.v).toFixed(1)}`).join(' ');
+
+  // With a baseline (0 %) the fill goes to it, whichever side the line is on.
+  const floor = baseline === undefined ? height : y(baseline);
+  const below = baseline !== undefined && points.at(-1)!.v < baseline;
 
   const pick = (i: number | null) => { setHover(i); onScrub?.(i === null ? null : points[i]!); };
   const onMove = (e: PointerEvent<HTMLDivElement>) => {
@@ -50,20 +60,33 @@ export function Chart({ points, tone, label, height = 190, markers = [], baselin
   const end = hover ?? points.length - 1;
 
   return (
+    <div>
     <div
       className={`chart ${tone}`} style={{ height }} tabIndex={0} role="img" aria-label={label}
       onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={() => pick(null)} onKeyDown={onKey} onBlur={() => pick(null)}
     >
       <svg viewBox={`0 0 ${W} ${height}`} preserveAspectRatio="none" width="100%" height={height} aria-hidden="true">
         {baseline !== undefined && <line x1="0" x2={W} y1={y(baseline)} y2={y(baseline)} className="chart-base" vectorEffect="non-scaling-stroke" />}
+        {area && points.length > 1 && (
+          <>
+            <defs><linearGradient id={gid} x1="0" x2="0" y1={below ? 1 : 0} y2={below ? 0 : 1}><stop offset="0" stopColor="currentColor" stopOpacity="0.28" /><stop offset="1" stopColor="currentColor" stopOpacity="0.02" /></linearGradient></defs>
+            <path d={`${d} L${W} ${floor} L0 ${floor} Z`} fill={`url(#${gid})`} />
+          </>
+        )}
         <path d={d} className="chart-line" vectorEffect="non-scaling-stroke" />
       </svg>
       {markers.map((m) => {
         const i = points.findIndex((p) => p.d === m);
         return i < 0 ? null : <span key={m} className="chart-marker" style={pos(i)} />;
       })}
+      {format && hover === null && points.length > 2 && [Math.max(...points.map((p) => p.v)), Math.min(...points.map((p) => p.v))].map((v, k) => {
+        const i = points.findIndex((p) => p.v === v), f = x(i) / W;
+        return <span key={k} className="chart-peak" style={{ top: y(v) + (k ? 8 : -24), left: `${f * 100}%`, transform: `translateX(${f < 0.15 ? 0 : f > 0.85 ? -100 : -50}%)` }}>{format(v)}</span>;
+      })}
       {hover !== null && <span className="chart-cursor" style={{ left: pos(hover).left }} />}
       <span className="chart-dot" style={pos(end)} />
+    </div>
+    {points.length > 1 && <div className="chart-axis" aria-hidden="true"><span>{dayMonth(points[0]!.d)}</span><span>{dayMonth(points.at(-1)!.d)}</span></div>}
     </div>
   );
 }

@@ -1,169 +1,131 @@
-import { Mark } from '../icons';
 import { useState } from 'react';
-import {
-  accountValue, alerts, daysBetween, goalMonths, netWorth, netWorthSeries, periodSlice, positions, STALE_DAYS,
-  type Account, type SeriesPoint,
-} from '@inversions/shared';
+import { ChevronRight, Clock, Pencil, User } from 'lucide-react';
+import { alerts, daysBetween, groupHoldings, holdings, netWorthSeries, performanceSeries, periodSlice, totals, STALE_DAYS, type Account, type SeriesPoint } from '@inversions/shared';
 import type { Data } from '../data';
-import { Chart } from '../Chart';
 import { AccountDialog } from '../AccountDialog';
+import { Arc } from '../Arc';
+import { Chart } from '../Chart';
+import { holdingColors, TYPES, TypeAvatar } from '../brand';
 import { IconAlert } from '../icons';
-import { dayMonth, dmy, duration, eur, initials, pct, signedEur, tone, weekdayDay } from '../format';
+import { Badge, Card, PERIODS, Periods, Select, Tile, TopBar, WeightRow, type Period } from '../ui';
+import { dayMonth, dmy, eur, eur0, pct, signedEur, tone } from '../format';
+import { HoldingRow } from './Cartera';
 
-export const PERIODS = { '1S': 7, '1M': 30, '3M': 91, '1A': 365, 'Màx': null } as const;
-export type Period = keyof typeof PERIODS;
-const SINCE: Record<Period, string> = { '1S': 'en 1 setmana', '1M': 'en 1 mes', '3M': 'en 3 mesos', '1A': 'en 1 any', 'Màx': 'des de la primera compra' };
-
-const AVATAR: Record<Account['type'], { background: string; color: string }> = {
-  accions: { background: 'var(--inverse-bg)', color: 'var(--inverse-text)' },
-  fons: { background: 'var(--fund-bg)', color: 'var(--fund-text)' },
-  cripto: { background: 'var(--rumor-bg)', color: 'var(--rumor-text)' },
-  altres: { background: 'var(--surface)', color: 'var(--text)' },
-};
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export function Inici({ data, today, put, status }: { data: Data; today: string; put: (k: 'accounts', a: Account[]) => Promise<void>; status: string }) {
+  const [accountId, setAccountId] = useState('');
   const [period, setPeriod] = useState<Period>('Màx');
+  const [view, setView] = useState('accions');
   const [scrub, setScrub] = useState<SeriesPoint | null>(null);
   const [editing, setEditing] = useState<Account | null>(null);
-  const { accounts, purchases, prices, history, plan, news } = data;
+  const { accounts, prices, plan, history } = data;
   const cfg = data.config[0];
 
-  const total = netWorth(accounts, purchases, prices);
-  const slice = periodSlice(netWorthSeries(accounts, purchases, prices, history, today), today, PERIODS[period]);
-  const start = slice[0]?.v ?? total;
-  const change = (scrub?.v ?? total) - start;
-  const monthly = accounts.reduce((a, x) => a + x.monthly, 0);
+  const all = holdings(accounts, data.purchases, prices);
+  const color = holdingColors(all);
+  const account = accounts.find((a) => a.id === accountId);
+  const list = account ? holdings(accounts, data.purchases, prices, account.id) : all;
+  const purchases = account ? data.purchases.filter((p) => (p.accountId ?? 'tr') === account.id) : data.purchases;
+  const t = totals(list);
+  const groups = groupHoldings(list, (h) => h.type);
+  const of = (type: string) => totals(list.filter((h) => h.type === type));
+  const stocks = of('accions'), funds = of('fons'), cash = of('efectiu').value;
 
-  const upcoming = [
-    ...(cfg?.events ?? []).filter((e) => e.date >= today).map((e) => ({ date: e.date, when: weekdayDay(e.date) + (e.time ? ` · ${e.time}` : ''), what: e.label, mine: false })),
-    ...plan.filter((t) => t.status === 'Pendent' && t.fromDate).map((t) => ({
-      date: t.fromDate!, when: t.fromDate! < today ? `Des del ${dayMonth(t.fromDate!)}` : weekdayDay(t.fromDate!),
-      what: `Tram ${t.company} ${t.tranche} · ${eur(t.amount)}`, mine: true,
-    })),
-  ].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 10);
+  // Today's point comes from the same prices as the totals, so the chart and the figures always agree.
+  const perf = performanceSeries(purchases, prices, history, today);
+  if (perf.length && stocks.pct !== null) perf[perf.length - 1] = { d: today, v: stocks.pct };
+  const worth = netWorthSeries(account ? [account] : accounts, purchases, prices, history, today);
+  if (worth.length) worth[worth.length - 1] = { d: today, v: t.value };
+  // Without a price from today, "today" would read as "nothing moved", which nobody knows.
+  const noToday = period === 'Avui' && !purchases.some((x) => prices.some((q) => q.ticker === x.ticker && q.asOf === today));
+  const cut = periodSlice(worth, today, PERIODS[period]);
+  const move = cut.length > 1 && !noToday ? cut.at(-1)!.v - cut[0]!.v : null;
+  const movePct = move !== null && stocks.value - move > 0 ? (move / (stocks.value - move)) * 100 : null;
+  const series = periodSlice(view === 'accions' ? perf : worth, today, PERIODS[period]);
+  const shown = scrub ?? series.at(-1);
+  const chartTone = series.length ? tone(view === 'accions' ? series.at(-1)!.v : series.at(-1)!.v - series[0]!.v) : '';
 
-  const myNews = news.filter((n) => n.scope === 'cartera').sort((a, b) => (b.date + (b.time ?? '')).localeCompare(a.date + (a.time ?? ''))).slice(0, 3);
-  const warnings = cfg ? alerts({ accounts, purchases, prices, plan, config: cfg, today }) : [];
+  const next = plan.filter((x) => x.status === 'Pendent' && x.fromDate).sort((a, b) => a.fromDate!.localeCompare(b.fromDate!))[0];
+  const inDays = next ? daysBetween(today, next.fromDate!) : 0;
+  const stale = accounts.filter((a) => (!account || a.id === account.id) && daysBetween(a.asOf, today) > STALE_DAYS && (a.items.length > 0 || a.cash !== 0));
+  // The stale accounts already have their own line with an edit button.
+  const warnings = cfg ? alerts({ accounts, purchases: data.purchases, prices, plan, config: cfg, today }).filter((w) => w.kind !== 'antic' || w.message.startsWith('El preu')) : [];
+  const positionsCount = list.filter((h) => h.type !== 'efectiu').length;
+  const kinds = groups.filter((g) => g.id !== 'efectiu').length;
 
   return (
     <>
-      <div className="topbar">
-        <span className="title home-title"><Mark />Inversions</span>
-        {status !== 'live' && <span className="status" role="status">{status === 'offline' ? 'Sense connexió · dades guardades' : status === 'loading' ? 'Carregant…' : "No s'han pogut carregar les dades"}</span>}
-      </div>
+      <TopBar start={<><h1 className="sr-only">Inici</h1><a className="icon-btn round" href="#/perfil" aria-label="El teu compte"><User size={18} aria-hidden="true" /></a></>}>
+        <Select label="Compte" value={accountId} onChange={setAccountId} options={[['', 'Tota la cartera'], ...accounts.map((a): [string, string] => [a.id, a.name])]} />
+      </TopBar>
+      {status !== 'live' && <p className="status" role="status">{status === 'offline' ? 'Sense connexió, dades guardades' : status === 'loading' ? 'Carregant…' : "No s'han pogut carregar les dades"}</p>}
+      <Periods value={period} onChange={(p) => { setPeriod(p); setScrub(null); }} />
 
-      <div className="figure">
-        <span className="label">Patrimoni invertit</span>
-        <span className="value">{eur(scrub?.v ?? total)}</span>
-        <span className={`change ${tone(change)}`}>
-          {signedEur(change)}{start ? ` · ${pct((change / start) * 100)}` : ''} {scrub ? `fins al ${dayMonth(scrub.d)}` : SINCE[period]}
-        </span>
-      </div>
-
-      <div className="chart-block">
-        <Chart points={slice} tone={tone(slice.length ? slice.at(-1)!.v - start : 0) as 'gain' | 'loss' | ''} onScrub={setScrub}
-          label={`Evolució del patrimoni ${SINCE[period]}: de ${eur(start)} a ${eur(total)}.`} />
-        <div className="periods" role="group" aria-label="Període del gràfic">
-          {(Object.keys(PERIODS) as Period[]).map((p) => (
-            <button key={p} className="pill" aria-pressed={p === period} onClick={() => setPeriod(p)}>{p}</button>
-          ))}
-        </div>
-        <p className="chart-note">Només es mouen les accions: els fons i el bitcoin encara no tenen historial. Les aportacions no compten com a guany.</p>
-      </div>
-
-      {warnings.length > 0 && (
-        <div className="alert" role="note">
-          <IconAlert />
-          <ul>{warnings.map((w) => <li key={w.message}>{w.message}</li>)}</ul>
-        </div>
-      )}
-
-      {cfg && (
-        <Goal name={`Objectiu ${eur(cfg.goals.netWorth).replace(',00', '')}`} current={total} target={cfg.goals.netWorth}
-          note={monthly > 0
-            ? `Al ritme de ${eur(monthly)}/mes, sense comptar rendiments: uns ${duration(goalMonths(cfg.goals.netWorth, total, monthly)!)}.`
-            : 'Sense aportacions mensuals no es pot estimar quan hi arribaràs.'} />
-      )}
-      {cfg?.goals.g2name && cfg.goals.g2target && (() => {
-        const acc = accounts.find((a) => a.id === cfg.goals.g2acc);
-        const current = acc ? accountValue(acc, purchases, prices) : total;
-        return <Goal name={`${cfg.goals.g2name} · ${eur(cfg.goals.g2target)}`} current={current} target={cfg.goals.g2target}
-          note={`${acc ? `Compte: ${acc.name}. ` : ''}${cfg.goals.g2date ? `Data objectiu: ${dmy(cfg.goals.g2date)}.` : ''}`} />;
-      })()}
-
-      <section className="section" aria-labelledby="h-accounts">
-        <div className="section-head"><h2 id="h-accounts">Comptes</h2><span className="muted" style={{ fontSize: 14 }}>Toca per editar</span></div>
-        {accounts.map((a) => {
-          const value = accountValue(a, purchases, prices);
-          const stale = daysBetween(a.asOf, today) > STALE_DAYS;
-          let ret: number | null = null, sub: string;
-          if (a.type === 'accions') {
-            const pos = positions(purchases, prices, a.id);
-            const inv = pos.reduce((s, p) => s + p.invested, 0), pl = pos.reduce((s, p) => s + (p.pl ?? 0), 0);
-            if (inv) ret = (pl / inv) * 100;
-            sub = `${pos.length} ${pos.length === 1 ? 'acció' : 'accions'} · ${eur(a.cash)} disponibles`;
-          } else {
-            const known = a.items.filter((i) => i.invested !== null);
-            const inv = known.reduce((s, i) => s + i.invested!, 0);
-            if (inv) ret = ((known.reduce((s, i) => s + i.value, 0) - inv) / inv) * 100;
-            sub = a.type === 'fons' ? `${a.items.length} fons · ${eur(a.monthly)}/mes` : `${eur(a.monthly)}/mes`;
-          }
-          return (
-            <button key={a.id} className="row" onClick={() => setEditing(a)} aria-label={`Editar ${a.name}`}>
-              <span className="avatar" style={AVATAR[a.type]} aria-hidden="true">{initials(a.name)}</span>
-              <span className="row-main">
-                <span className="name">{a.name}</span>
-                <span className={stale ? 'sub warn' : 'sub'}>{stale ? `Dades del ${dmy(a.asOf)} · cal actualitzar-les` : sub}</span>
-              </span>
-              <span className="row-end">
-                <span className="name">{eur(value)}</span>
-                {ret !== null ? <span className={`sub ${tone(ret)}`}>{pct(ret)}</span> : <span className="sub">{eur(a.monthly)}/mes</span>}
-              </span>
-            </button>
-          );
-        })}
-      </section>
-
-      {upcoming.length > 0 && (
-        <section className="section" aria-labelledby="h-up">
-          <div className="section-head"><h2 id="h-up">Properament</h2></div>
-          <div className="upcoming" tabIndex={0} aria-label="Propers esdeveniments i trams">
-            {upcoming.map((u) => (
-              <div key={u.date + u.what} className={u.mine ? 'up-card mine' : 'up-card'}>
-                <span className="when">{u.when}</span><span className="what">{u.what}</span>
-              </div>
-            ))}
+      <div className="split">
+        <div className="stack">
+          <div className="arc-card">
+            <Arc key={accountId} label={`Cartera: ${eur(t.value)}`} segments={list.map((h) => ({
+              id: h.id, label: h.type === 'efectiu' ? `Efectiu, ${h.name}` : h.name, value: h.value, color: color(h.id), aria: `${h.name}: ${eur(h.value)}`,
+              detail: <><strong>{eur(h.value)}</strong><span className="arc-change">{pct((h.value / t.value) * 100, false)} del total</span></>,
+            }))}>
+              <strong>{eur(t.value)}</strong>
+              {period === 'Màx'
+                ? t.pct !== null && <span className="arc-change"><span className={tone(t.gain)}>{signedEur(t.gain)}</span><Badge v={t.pct} /></span>
+                : move !== null && stocks.value > 0 ? <span className="arc-change"><span className={tone(move)}>{signedEur(move)}</span>{movePct !== null && <Badge v={movePct} />}</span> : <span className="arc-change muted">Sense dades</span>}
+            </Arc>
+            <p className="arc-foot">{noToday && purchases.length > 0 ? "Encara no hi ha preus d'avui." : period === 'Màx' || move === null || !stocks.value
+              ? [plural(kinds, "tipus d'actiu", "tipus d'actiu"), plural(positionsCount, 'posició', 'posicions')].join(', ') + (cash > 0 ? ' i efectiu' : '')
+              : `Moviment de les accions des del ${dayMonth(cut[0]!.d).replace(/\.$/, '')}. Els fons no tenen historial.`}</p>
           </div>
-        </section>
-      )}
 
-      {myNews.length > 0 && (
-        <section className="section" aria-labelledby="h-news">
-          <div className="section-head"><h2 id="h-news">Notícies de les teves empreses</h2></div>
-          {myNews.map((n) => (
-            <a key={n.id} className="news" href={n.url} target="_blank" rel="noreferrer">
-              <span className={`dot ${n.impact}`} aria-hidden="true" />
-              <span className="row-main">
-                <span className="t">{n.rumor && <span className="tag rumor">Rumor</span>}{n.title}</span>
-                <span className="sub muted" style={{ fontSize: 13 }}>{n.company} · {n.source} · {dayMonth(n.date)} · impacte {n.impact}</span>
-              </span>
+          {stale.length > 0 && (
+            <div className="sync">
+              {stale.map((a) => (
+                <button key={a.id} onClick={() => setEditing(a)}>
+                  <span className="avatar warn-tone" aria-hidden="true"><Clock size={16} /></span>
+                  <span className="row-main"><b>{a.name}</b><span className="muted small">Dades del {dmy(a.asOf)}, cal actualitzar-les</span></span>
+                  <Pencil size={17} aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+          )}
+
+          {next && (
+            <a className="banner" href="#/pla">
+              <span><b>{inDays < 0 ? 'Tens pendent' : inDays === 0 ? 'Avui toca' : inDays === 1 ? 'Demà toca' : `El ${dayMonth(next.fromDate!)} toca`} el <em>tram {next.tranche}</em></b><span>{next.company}, {eur0(next.amount)}</span></span>
+              <ChevronRight size={26} aria-hidden="true" />
             </a>
-          ))}
-        </section>
-      )}
+          )}
 
+          <dl className="tiles">
+            <Tile label="Hi has posat" value={t.invested === 0 && t.unknown.length ? 'No se sap' : eur(t.invested)} />
+            <Tile label="Efectiu" value={eur(cash)} />
+            {stocks.pct !== null && <Tile label="Accions" value={signedEur(stocks.gain)} tone={tone(stocks.gain)} badge={stocks.pct} />}
+            {funds.pct !== null && <Tile label="Fons" value={signedEur(funds.gain)} tone={tone(funds.gain)} badge={funds.pct} />}
+          </dl>
+          {t.unknown.length > 0 && <p className="chart-note">Els guanys no compten {t.unknown.map((h) => h.name).join(', ')}: {t.unknown.some((h) => !h.priced) ? 'falta el preu o el que hi has posat' : 'falta saber què hi has posat'}.</p>}
+          {warnings.length > 0 && <div className="alert" role="note"><IconAlert /><ul>{warnings.map((w) => <li key={w.message}>{w.message}</li>)}</ul></div>}
+        </div>
+
+        <div className="stack">
+          {purchases.length > 0 && (
+            <Card title="Rendiment" aside={<Select small label="Què mostra el gràfic" value={view} onChange={(v) => { setView(v); setScrub(null); }} options={[['accions', 'Accions'], ['patrimoni', 'Patrimoni']]} />}
+              note={`${view === 'accions' ? 'Comissions incloses. Els cercles són les teves compres.' : 'Només es mouen les accions: els fons i el bitcoin no tenen historial.'}${perf.length < 15 ? ` De moment hi ha ${perf.length} dies amb preu.` : ''}`}>
+              <div className="perf-head"><span className="muted small">{view === 'accions' ? 'Guany sobre el que has posat' : 'Valor'}{shown ? `, ${shown.d === today ? 'avui' : dayMonth(shown.d)}` : ''}</span>{shown && (view === 'accions' ? <Badge v={shown.v} /> : <b>{eur(shown.v)}</b>)}</div>
+              <Chart points={series} tone={chartTone as 'gain' | 'loss' | ''} baseline={view === 'accions' ? 0 : undefined} height={210} area format={(v) => (view === 'accions' ? pct(v) : eur0(v))} onScrub={setScrub}
+                markers={view === 'accions' ? [...new Set(purchases.map((p) => p.date))] : []} label={view === 'accions' ? `Rendiment de les accions: ${pct(series.at(-1)?.v ?? 0)}.` : `Patrimoni: ${eur(t.value)}.`} />
+            </Card>
+          )}
+          <Card title="Tipus d'actiu">
+            {groups.map((g) => { const type = g.id as keyof typeof TYPES; return <WeightRow key={g.id} id={g.id} icon={<TypeAvatar type={type} />} name={TYPES[type].label} value={eur(g.value)} share={g.share} color={TYPES[type].color} href="#/cartera" />; })}
+          </Card>
+          <Card className="desktop-only" title="Posicions" aside={<a className="accent" href="#/cartera">Veure-les totes</a>}>
+            {list.slice(0, 5).map((h) => <HoldingRow key={h.id} h={h} color={color(h.id)} onEdit={() => setEditing(accounts.find((a) => a.id === h.accountId) ?? null)} />)}
+          </Card>
+        </div>
+      </div>
       {editing && <AccountDialog account={editing} onClose={() => setEditing(null)} onSave={(a) => put('accounts', [a])} />}
     </>
-  );
-}
-
-function Goal({ name, current, target, note }: { name: string; current: number; target: number; note: string }) {
-  const p = Math.min(100, (current / target) * 100);
-  return (
-    <div className="card">
-      <div className="card-head"><strong>{name}</strong><span className="muted">{pct(p, false)}</span></div>
-      <div className="bar" role="progressbar" aria-valuenow={Math.round(p)} aria-valuemin={0} aria-valuemax={100} aria-label={name}><div style={{ width: `${p}%` }} /></div>
-      {note && <p>{note}</p>}
-    </div>
   );
 }

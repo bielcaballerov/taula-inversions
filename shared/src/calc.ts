@@ -63,6 +63,17 @@ export function goalMonths(target: number, current: number, monthly: number): nu
   return Math.ceil((target - current) / monthly);
 }
 
+export const DEFAULT_STOCK_CAP = 4000;
+/** The user's ceiling for money put in individual shares. It replaces the old `budget`. */
+export const stockCap = (config: Pick<Config, 'rules'>) => config.rules.stockCapEur ?? DEFAULT_STOCK_CAP;
+
+/** Money already put in shares (with fees), pending tranches, and what is left under the ceiling. */
+export function capUsage(purchases: Purchase[], plan: PlanTranche[], cap: number) {
+  const invested = sum(purchases.map((p) => p.shares * p.price + p.fee));
+  const pending = sum(plan.filter((t) => t.status === 'Pendent').map((t) => t.amount));
+  return { invested, pending, free: Math.max(0, cap - invested - pending) };
+}
+
 const fmt = (n: number) => n.toLocaleString('ca-ES', { maximumFractionDigits: 2 });
 const dmy = (d: string) => d.split('-').reverse().join('/');
 /** Catalan "de" with elision before a vowel or h: "d'Anthropic", "de Nvidia". */
@@ -87,8 +98,9 @@ export function alerts(input: {
     out.push({ kind: 'tema', message: `Totes les posicions són del mateix tema: ${themes[0]}.` });
 
   const invested = sum(pos.map((p) => p.invested));
-  if (invested > config.budget)
-    out.push({ kind: 'pressupost', message: `Has invertit ${fmt(invested)} €, per sobre del pressupost de ${fmt(config.budget)} €.` });
+  const cap = stockCap(config);
+  if (invested > cap)
+    out.push({ kind: 'pressupost', message: `Has posat ${fmt(invested)} € en accions, per sobre del sostre de ${fmt(cap)} €.` });
 
   const pending = sum(plan.filter((t) => t.status === 'Pendent').map((t) => t.amount + config.rules.fee));
   const cash = sum(accounts.filter((a) => a.type === 'accions').map((a) => a.cash));

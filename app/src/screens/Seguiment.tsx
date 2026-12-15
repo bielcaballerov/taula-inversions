@@ -1,31 +1,18 @@
-import { TickerAvatar } from '../Avatar';
 import { useState } from 'react';
-import { changeOver, daysBetween, periodSlice, tickerSeries, type Opportunity, type SeriesPoint } from '@inversions/shared';
+import { changeOver, daysBetween, periodSlice, tickerSeries, type Opportunity } from '@inversions/shared';
 import type { Data } from '../data';
-import { Chart } from '../Chart';
+import { TickerAvatar } from '../brand';
 import { Sparkline } from '../Sparkline';
-import { PERIODS, type Period } from './Inici';
+import { Badge, Card, TopBar } from '../ui';
+import { CarteraTabs } from './Cartera';
 import { safeHref } from './Noticies';
-import { dayMonth, dmy, eur, pct, tone } from '../format';
+import { dayMonth, dmy, eur, tone } from '../format';
 
 export function Seguiment({ data, today, follow }: { data: Data; today: string; follow: (w: { ticker: string; company: string; size?: string; sector?: string; why?: string }) => Promise<void> }) {
-  const watch = [...data.watch].sort((a, b) => a.company.localeCompare(b.company));
-  const [selected, setSelected] = useState<string | null>(null);
-  const [unit, setUnit] = useState<'pct' | 'eur'>('pct');
-  const [period, setPeriod] = useState<Period>('Màx');
-  const [scrub, setScrub] = useState<SeriesPoint | null>(null);
+  // Older entries were saved with the ticker as name: the news usually know the real one.
+  const nameOf = (t: string, c: string) => (c !== t ? c : data.news.find((n) => n.ticker === t && n.company !== t)?.company ?? c);
+  const watch = data.watch.map((w) => ({ ...w, company: nameOf(w.ticker, w.company) })).sort((a, b) => a.company.localeCompare(b.company));
   const [busy, setBusy] = useState<string | null>(null);
-
-  // Default to the first company that has something to draw.
-  const current = watch.find((w) => w.ticker === selected) ?? watch.find((w) => tickerSeries(w.ticker, data.history, data.prices).length > 1) ?? watch[0];
-  const raw = current ? periodSlice(tickerSeries(current.ticker, data.history, data.prices), today, PERIODS[period]) : [];
-  const base = raw[0]?.v;
-  const series = unit === 'pct' && base ? raw.map((p) => ({ d: p.d, v: (p.v / base - 1) * 100 })) : raw;
-  const last = series.at(-1);
-  const shown = scrub ?? last;
-  const fmt = (v: number) => (unit === 'pct' ? pct(v) : eur(v));
-  const lineTone = raw.length > 1 ? tone(raw.at(-1)!.v - raw[0]!.v) : '';
-
   const followed = new Set(data.watch.map((w) => w.ticker));
   const opportunities = data.opportunities.filter((o) => daysBetween(o.date, today) <= 30).sort((a, b) => b.date.localeCompare(a.date));
   const onFollow = async (o: Opportunity) => {
@@ -35,76 +22,36 @@ export function Seguiment({ data, today, follow }: { data: Data; today: string; 
 
   return (
     <>
-      <div className="topbar"><span className="title">Seguiment</span></div>
-
-      {current ? (
-        <>
-          <div className="chips scroll" role="group" aria-label="Empresa del gràfic">
-            {watch.map((w) => (
-              <button key={w.ticker} className="chip" aria-pressed={w.ticker === current.ticker} onClick={() => { setSelected(w.ticker); setScrub(null); }}>{w.company}</button>
-            ))}
-          </div>
-
-          <div className="figure">
-            <span className="label">{current.company === current.ticker ? current.ticker : `${current.company} · ${current.ticker}`}</span>
-            <span className={shown ? 'value' : 'value empty'}>{shown ? fmt(shown.v) : 'Encara sense preu'}</span>
-            <span className="change muted">
-              {shown ? (unit === 'pct' ? `${scrub ? `el ${dayMonth(scrub.d)}` : 'avui'}, respecte al ${dayMonth(raw[0]!.d)}` : `${scrub ? 'Tancament del' : 'Preu del'} ${dayMonth(shown.d)}`) : 'Claude n\'actualitza el preu amb /cartera.'}
-            </span>
-          </div>
-
-          <div className="chart-block">
-            <Chart points={series} tone={lineTone as 'gain' | 'loss' | ''} baseline={unit === 'pct' ? 0 : undefined} height={170} onScrub={setScrub}
-              label={`Tendència de ${current.company}${last ? `: ${fmt(last.v)}` : ''}.`} />
-            <div className="periods" role="group" aria-label="Període del gràfic">
-              {(Object.keys(PERIODS) as Period[]).map((p) => <button key={p} className="pill" aria-pressed={p === period} onClick={() => setPeriod(p)}>{p}</button>)}
-            </div>
-            <div style={{ padding: '0 20px' }}>
-              <div className="toggle" role="group" aria-label="Unitat">
-                <button aria-pressed={unit === 'pct'} onClick={() => setUnit('pct')}>%</button>
-                <button aria-pressed={unit === 'eur'} onClick={() => setUnit('eur')}>€</button>
-              </div>
-            </div>
-          </div>
-        </>
-      ) : <p className="muted">Encara no segueixes cap empresa. Pots seguir-ne des de les notícies de mercat o des de les oportunitats.</p>}
-
-      {watch.length > 0 && (
-        <section className="section" aria-labelledby="h-watch">
-          <div className="section-head"><h2 id="h-watch">Empreses que segueixes</h2><span className="muted" style={{ fontSize: 14 }}>Últims 30 dies</span></div>
-          {watch.map((w) => {
-            const s = tickerSeries(w.ticker, data.history, data.prices);
-            const ch = changeOver(s, today, 30);
-            const latest = s.at(-1); // current price, or the last saved close
-            return (
-              <button key={w.ticker} className="row" onClick={() => { setSelected(w.ticker); setScrub(null); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-                aria-label={`${w.company}: ${latest ? eur(latest.v) : 'sense preu'}${ch ? `, ${pct(ch.pct)} des del ${dayMonth(ch.from.d)}` : ''}. Mostra al gràfic.`}>
-                <TickerAvatar ticker={w.ticker} company={w.company} />
-                <span className="row-main">
-                  <span className="name">{w.company}</span>
-                  <span className="sub one-line">{[w.company !== w.ticker && w.ticker, w.why || [w.size, w.sector].filter(Boolean).join(' · ') || `des del ${dayMonth(w.addedAt)}`].filter(Boolean).join(' · ')}</span>
-                </span>
-                <Sparkline points={periodSlice(s, today, 30)} tone={ch ? tone(ch.pct) : ''} />
-                <span className="row-end">
-                  <span className="name">{latest ? eur(latest.v) : 'Sense preu'}</span>
-                  {(ch || latest) && <span className={`sub ${ch ? tone(ch.pct) : ''}`}>{ch ? pct(ch.pct) : `Preu del ${dayMonth(latest!.d)}`}</span>}
-                </span>
-              </button>
-            );
-          })}
-        </section>
-      )}
-
+      <TopBar title="Cartera" />
+      <CarteraTabs current="#/seguiment" />
+      <div className="split">
+      <div className="stack">
+      <Card title="Empreses que segueixes" aside={<span className="muted small">Últims 30 dies</span>}>
+        {watch.length === 0 && <p className="muted">Encara no segueixes cap empresa. Pots seguir-ne des de les notícies de mercat o des de les oportunitats.</p>}
+        {watch.map((w) => {
+          const s = tickerSeries(w.ticker, data.history, data.prices), ch = changeOver(s, today, 30), latest = s.at(-1);
+          return (
+            <a key={w.ticker} className="row" href={`#/empresa/${encodeURIComponent(w.ticker)}`}>
+              <TickerAvatar ticker={w.ticker} />
+              <span className="row-main"><span className="name">{w.company}</span><span className="sub one-line">{w.company !== w.ticker ? w.ticker : `Des del ${dayMonth(w.addedAt)}`}</span></span>
+              <Sparkline points={periodSlice(s, today, 30)} tone={ch ? tone(ch.pct) : ''} />
+              <span className="row-end"><span className="name">{latest ? eur(latest.v) : 'Sense preu'}</span>{ch ? <Badge v={ch.pct} /> : latest && <span className="sub">{dayMonth(latest.d)}</span>}</span>
+            </a>
+          );
+        })}
+      </Card>
+      </div>
+      <div className="stack">
       <section className="section" aria-labelledby="h-opp">
         <div className="section-head"><h2 id="h-opp">Oportunitats per seguir</h2></div>
         <p className="detail" style={{ marginBottom: 6 }}>Suggeriments per estudiar, no per comprar. Cap empresa és una aposta segura.</p>
         {opportunities.length === 0 && <p className="muted">Claude en suggereix quan fas servir /noticies-borsa.</p>}
         {opportunities.map((o) => (
           <article key={o.id} className="news">
-            <TickerAvatar ticker={o.ticker} company={o.company} />
+            <TickerAvatar ticker={o.ticker} />
             <div className="news-body">
-              <span className="t">{o.company} · {o.ticker}</span>
-              <span className="sub muted" style={{ fontSize: 13 }}>{o.size} · {o.sector} · {dayMonth(o.date)}</span>
+              <span className="t">{o.company} ({o.ticker})</span>
+              <span className="sub muted" style={{ fontSize: 13 }}>{o.size}, {o.sector}, {dayMonth(o.date)}</span>
               <p>{o.what}</p>
               <span className="detail"><b>Per què seguir-la:</b> {o.why}<br /><b>Què vigilar:</b> {o.watchFor}<br /><b>Risc:</b> {o.risk}</span>
               <span className="news-meta">{safeHref(o.url) && <a className="tap" href={safeHref(o.url)} target="_blank" rel="noreferrer">Font</a>}</span>
@@ -121,9 +68,9 @@ export function Seguiment({ data, today, follow }: { data: Data; today: string; 
           <div className="section-head"><h2 id="h-disc">Descartades</h2></div>
           {[...data.discarded].sort((a, b) => b.date.localeCompare(a.date)).map((d) => (
             <div key={d.ticker} className="news">
-              <TickerAvatar ticker={d.ticker} company={d.company} />
+              <TickerAvatar ticker={d.ticker} />
               <div className="news-body">
-                <span className="t">{d.company} · {d.ticker}</span>
+                <span className="t">{d.company} ({d.ticker})</span>
                 <span className="detail"><b>Per què:</b> {d.reason}<br /><b>Tornar-hi a mirar si:</b> {d.comebackIf}</span>
                 <span className="sub muted" style={{ fontSize: 13 }}>Descartada el {dmy(d.date)}</span>
               </div>
@@ -131,6 +78,8 @@ export function Seguiment({ data, today, follow }: { data: Data; today: string; 
           ))}
         </section>
       )}
+      </div>
+      </div>
     </>
   );
 }
