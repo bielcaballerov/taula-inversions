@@ -93,6 +93,17 @@ export const Closes = z.object({
   points: z.array(z.tuple([date, z.number().positive()])).min(1).max(5000),
 });
 
+/** Dividends per share paid and announced by a company, oldest first. One row per ticker, replaced whole. */
+export const Payouts = z.object({
+  ticker,
+  fetched: date,
+  source: shortText,
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  /** EUR for one unit of the currency on the day it was saved */
+  eurRate: z.number().positive(),
+  items: z.array(z.object({ /** Ex-dividend day */ ex: date, /** Payment day, null if not announced */ pay: date.nullable(), amount: z.number().positive() })).max(200),
+});
+
 export const PlanTranche = z.object({
   id: shortText,
   ticker,
@@ -208,6 +219,7 @@ export type Movement = z.infer<typeof Movement>;
 export type Price = z.infer<typeof Price>;
 export type HistoryPoint = z.infer<typeof HistoryPoint>;
 export type Closes = z.infer<typeof Closes>;
+export type Payouts = z.infer<typeof Payouts>;
 export type PlanTranche = z.infer<typeof PlanTranche>;
 export type WatchItem = z.infer<typeof WatchItem>;
 export type Analysis = z.infer<typeof Analysis>;
@@ -225,6 +237,7 @@ export const schemas = {
   prices: Price,
   history: HistoryPoint,
   closes: Closes,
+  dividends: Payouts,
   plan: PlanTranche,
   watch: WatchItem,
   analyses: Analysis,

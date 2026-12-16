@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { capUsage, daysBetween, holdings, monthlyPurchases, PlanTranche, stockCap } from '@inversions/shared';
+import { capUsage, daysBetween, expectedDividends, holdings, monthlyPurchases, PlanTranche, stockCap, type CalendarEvent } from '@inversions/shared';
 import type { Data } from '../data';
 import { Bars } from '../Bars';
 import { holdingColors, TickerAvatar } from '../brand';
@@ -26,7 +26,12 @@ export function Pla({ data, today, put }: { data: Data; today: string; put: (k: 
   const months = monthlyPurchases(data.purchases, data.plan, today);
   const groups = new Map<string, PlanTranche[]>();
   for (const t of pending) { const k = t.fromDate?.slice(0, 7) ?? ''; groups.set(k, [...(groups.get(k) ?? []), t]); }
-  const events = (cfg?.events ?? []).filter((e) => e.date >= today).sort((a, b) => (a.date + (a.time ?? '')).localeCompare(b.date + (b.time ?? '')));
+  // Only what the companies have announced: estimates stay in the Dividends tab.
+  const announced = expectedDividends(data.dividends, data.purchases, data.movements, today).filter((d) => !d.estimate).flatMap((d) => [
+    ...(d.ex > today ? [{ date: d.ex, ticker: d.ticker, label: `${name(d.ticker)}: qui en té d'abans d'aquest dia cobra el dividend` }] : []),
+    ...(d.payKnown ? [{ date: d.pay, ticker: d.ticker, label: `${name(d.ticker)}: paga el dividend, ${eur(d.gross)} bruts aproximadament` }] : []),
+  ]);
+  const events: CalendarEvent[] = ([...(cfg?.events ?? []), ...announced] as CalendarEvent[]).filter((e) => e.date >= today).sort((a, b) => (a.date + (a.time ?? '')).localeCompare(b.date + (b.time ?? '')));
 
   const row = (t: PlanTranche) => (
     <button key={t.id} className="row" onClick={() => setEditing(t)}>
@@ -63,7 +68,7 @@ export function Pla({ data, today, put }: { data: Data; today: string; put: (k: 
         </div>
         <div className="stack">
           <Card title="Properes dates">
-            {events.length === 0 && <p className="muted">No hi ha dates guardades. Les afegeix Claude quan fas servir /noticies-borsa.</p>}
+            {events.length === 0 && <p className="muted">No hi ha dates guardades. Les afegeix Claude quan fas servir /noticies-borsa, i els dividends anunciats hi surten sols.</p>}
             {events.map((e) => (
               <div key={e.date + e.label} className="row">
                 {e.ticker ? <TickerAvatar ticker={e.ticker} size={36} /> : <span className="avatar plain" style={{ width: 36, height: 36 }} aria-hidden="true">{Number(e.date.slice(8))}</span>}

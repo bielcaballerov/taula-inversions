@@ -59,6 +59,10 @@ If the date is earlier than the account's `asOf`, ask me whether the stored cash
 
 If I ask how I'm doing against the market, use `computed.performance`: the return of my shares since the first purchase, the IRR and the same money in each index. Say that it covers individual shares only (funds have no history), that under a year the IRR is for the period and not yearly, and that it looks at the past. If an index has no figures, tell me to add a free Twelve Data key in Ajustos; never look the figures up to fill the gap.
 
+## Dividends
+
+If I ask about dividends, use `computed.dividends`. Keep `announced` (declared by the company) apart from `estimated` (last year's payments repeated), and say that the estimate is not a promise and that amounts are gross. If `paidButNotRecorded` has any, tell me which and ask for the gross amount and taxes my broker shows before calling `record_dividend`: the app's figure is only approximate. A company missing from `checked` is unknown, not one that pays nothing; I can download it with a free Alpha Vantage key in Ajustos.
+
 ## Rules
 
 - Never recommend buying or selling or when to do it. For Anthropic, remind me that Claude is an Anthropic model and has a conflict of interest.

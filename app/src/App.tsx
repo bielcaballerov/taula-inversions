@@ -3,6 +3,7 @@ import { bioName, lockEnabled, markUnlocked, passkeysSupported, signInWithFaceId
 import { shouldLock } from './lock';
 import { useAutoQuotes } from './quotes';
 import { useAutoCloses } from './closes';
+import { useAutoPayouts } from './payouts';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { DEMO, supabase, todayLocal, useData, useSession } from './data';
@@ -56,9 +57,10 @@ function Shell({ session }: { session: Session }) {
   const { data, status, put, remove, follow } = useData(session.user.id);
   useAutoQuotes(data, status, put);
   useAutoCloses(data, status, put);
+  useAutoPayouts(data, status, put);
   const today = todayLocal();
 
-  const [section = '', rawParam, extra] = route.split('/');
+  const [section = '', rawParam, extra, day, amount] = route.split('/');
   const param = rawParam ? decodeURIComponent(rawParam) : null;
   const active = PARENT[section] ?? section;
 
@@ -67,7 +69,7 @@ function Shell({ session }: { session: Session }) {
   else if (section === 'empresa' && param) screen = <Empresa key={param} data={data} today={today} ticker={param} />;
   else if (section === 'seguiment') screen = <Seguiment data={data} today={today} follow={follow} />;
   else if (section === 'moviments') screen = <Moviments data={data} today={today} put={put} remove={remove} />;
-  else if (section === 'nou') screen = <Nou key={param} data={data} put={put} type={param} ticker={extra && decodeURIComponent(extra)} />;
+  else if (section === 'nou') screen = <Nou key={`${param}/${day}`} data={data} put={put} type={param} ticker={extra && decodeURIComponent(extra)} day={day} amount={amount} />;
   else if (section === 'pla') screen = <Pla data={data} today={today} put={put} />;
   else if (section === 'capital') screen = <Capital data={data} />;
   else if (section === 'analisis' && param) screen = <Analisis data={data} today={today} ticker={param} />;

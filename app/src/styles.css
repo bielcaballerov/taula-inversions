@@ -124,6 +124,7 @@ a.accent, button.accent { display: inline-flex; align-items: center; min-height:
 .flux-sum { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 12px; } .flux-sum span { white-space: nowrap; }
 .flux { display: flex; } .flux button { flex: 1; min-width: 0; padding: 4px 0; border: 0; border-radius: 8px; background: none; display: flex; flex-direction: column; align-items: center; font-size: 12.5px; color: var(--text2); cursor: pointer; } .flux button[aria-pressed='true'] { background: var(--surface); color: var(--text); font-weight: 650; }
 .flux-up, .flux-down { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 2px; } .flux-up { justify-content: flex-end; border-bottom: 1px solid var(--track); } .flux-down { margin-bottom: 4px; } .flux i { width: min(30px, 72%); flex: none; border-radius: 3px; }
+.div-up i { background: var(--c); } .div-up i.pending { border: 1.5px dashed var(--c); background: color-mix(in srgb, var(--c) 18%, transparent); }
 .legend.flux-legend { display: grid; grid-template-columns: 1fr 1fr; } @media (min-width: 900px) and (max-width: 1119px) { .legend.flux-legend { grid-template-columns: repeat(4, 1fr); } }
 
 .chart-line.extra { stroke-width: 1.75; }
@@ -144,7 +145,7 @@ button.row { cursor: pointer; }
 .row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .row-end { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
 .row .name { font-weight: 650; } .row .sub { font-size: 13px; color: var(--text2); } .row .sub .badge { margin-left: 2px; padding: 1px 5px; font-size: 12px; }
-.row .sub.gain { color: var(--gain); } .row .sub.loss { color: var(--loss); }
+.row .sub.accent-text { color: var(--accent); font-weight: 600; } .row .sub.gain { color: var(--gain); } .row .sub.loss { color: var(--loss); }
 .weight { display: flex; align-items: center; gap: 12px; padding: 7px 0; text-decoration: none; } .weight-main { flex: 1; min-width: 0; }
 .weight-top { display: flex; justify-content: space-between; gap: 12px; } .weight-top b:last-child { white-space: nowrap; }
 .weight-bar { display: flex; align-items: center; gap: 10px; margin-top: 5px; font-size: 12.5px; color: var(--text2); } .weight-bar i { flex: 1; height: 4px; border-radius: 4px; background: var(--rail); overflow: hidden; } .weight-bar u { display: block; height: 100%; border-radius: 4px; } .weight-bar > span { width: 54px; text-align: right; }

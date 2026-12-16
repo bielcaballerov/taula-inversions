@@ -15,7 +15,7 @@ type Def = { title: string; description: string; annotations: ToolAnnotations };
 const defs: Record<keyof ReturnType<typeof ops>, Def> = {
   get_portfolio: {
     title: 'Get portfolio',
-    description: `Read the whole investment table: accounts, every purchase and movement (sales, dividends, contributions), prices, buying plan, watchlist, discarded companies, recent opportunities, configuration and computed values (net worth, positions still held with P/L and weights, realized gains by FIFO, net dividends, performance of the shares against indexes, alerts, goal). All amounts in EUR. Call this first. ${RULES}`,
+    description: `Read the whole investment table: accounts, every purchase and movement (sales, dividends, contributions), prices, buying plan, watchlist, discarded companies, recent opportunities, configuration and computed values (net worth, positions still held with P/L and weights, realized gains by FIFO, net dividends, announced and estimated dividends, performance of the shares against indexes, alerts, goal). All amounts in EUR. Call this first. ${RULES}`,
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
   record_purchase: {

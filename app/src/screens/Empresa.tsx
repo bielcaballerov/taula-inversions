@@ -7,6 +7,7 @@ import { Badge, Card, PERIODS, Periods, Tile, TopBar, type Period } from '../ui'
 import { dayIn, dayMonth, dmy, eur, eur0, pct, shares, signedEur, tone } from '../format';
 import { NewsArticle } from './Noticies';
 import { Scores } from './Analisis';
+import { CompanyDividends } from './Dividends';
 
 // Averages are drawn in colours far from the green and red of the price line.
 const AVERAGES: [number, string][] = [[50, 'var(--p2)'], [100, 'var(--p4)'], [200, 'var(--p7)']];
@@ -92,6 +93,7 @@ export function Empresa({ data, ticker, today }: { data: Data; ticker: string; t
         </div>
         <div className="stack">
           {analysis && <Card title={`Anàlisi del ${dayMonth(analysis.date)}`} aside={<a className="accent" href={`#/analisis/${encodeURIComponent(ticker)}`}>Llegir-la</a>} note="Fet amb Claude. No és una recomanació."><Scores scores={analysis.scores} /></Card>}
+          <CompanyDividends data={data} ticker={ticker} today={today} />
           {news.length > 0 && <Card title="Notícies" note={ticker === 'ANT' ? "Claude és un model d'Anthropic: conflicte d'interessos." : undefined}>{news.map((n) => <NewsArticle key={n.id} n={n} today={today} />)}</Card>}
         </div>
       </div>

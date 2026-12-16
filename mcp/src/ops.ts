@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
   Account, Analysis, CalendarEvent, Contribution, Dividend, DividendFields, NewsItem, Sale, Opportunity, PlanTranche, Price, Purchase,
-  DEFAULT_ACCOUNT, accountValue, applyMovement, applyPurchase, INDEXES, dailyHistory, dividendNet, indexSeries, irr, isDividend, matchSales, maxDrawdown, performanceDays, sameMoney, openLots, planPriceUpdate, alerts, daysBetween, goalMonths, netWorth, positions,
+  DEFAULT_ACCOUNT, accountValue, applyMovement, applyPurchase, INDEXES, dailyHistory, dividendNet, expectedDividends, unrecordedDividends, indexSeries, irr, isDividend, matchSales, maxDrawdown, performanceDays, sameMoney, openLots, planPriceUpdate, alerts, daysBetween, goalMonths, netWorth, positions,
   type DataStore, type Entity, type Kind,
 } from '@inversions/shared';
 
@@ -58,11 +58,12 @@ export function ops(store: DataStore, today: () => string = todayMadrid) {
   return {
     async get_portfolio() {
       const t = today();
-      const [accounts, bought, movements, prices, plan, watch, discarded, opportunities, saved, closes, cfg] = await Promise.all([
-        all('accounts'), all('purchases'), all('movements'), all('prices'), all('plan'), all('watch'), all('discarded'), all('opportunities'), all('history'), all('closes'), config(),
+      const [accounts, bought, movements, prices, plan, watch, discarded, opportunities, saved, closes, payouts, cfg] = await Promise.all([
+        all('accounts'), all('purchases'), all('movements'), all('prices'), all('plan'), all('watch'), all('discarded'), all('opportunities'), all('history'), all('closes'), all('dividends'), config(),
       ]);
       const history = dailyHistory(saved, closes);
       const days = performanceDays(bought, movements, prices, history, t);
+      const upcoming = expectedDividends(payouts, bought, movements, t);
       const { open: purchases, realized } = matchSales(bought, movements); // what is still held after the sales (FIFO)
       // A summary, not the raw history (it grows every day): enough to see trends and gaps.
       const monthAgo = addDays(t, -30);
@@ -86,6 +87,13 @@ export function ops(store: DataStore, today: () => string = todayMadrid) {
             sales: realized.map((r) => ({ id: r.sale.id, date: r.sale.date, ticker: r.sale.ticker, shares: r.sale.shares, cost: r.cost, proceeds: r.proceeds, gain: r.gain, pct: r.pct })),
             gain: realized.reduce((s, r) => s + r.gain, 0),
             netDividends: movements.filter(isDividend).reduce((s, d) => s + dividendNet(d), 0),
+          },
+          dividends: {
+            announced: upcoming.filter((d) => !d.estimate),
+            estimated: upcoming.filter((d) => d.estimate),
+            paidButNotRecorded: unrecordedDividends(payouts, bought, movements, t),
+            checked: payouts.map((p) => ({ ticker: p.ticker, fetched: p.fetched, source: p.source })),
+            note: 'Next 12 months for the shares held, gross and in EUR at the exchange rate of the download. estimated repeats the payments of the last 12 months: never present it as announced or certain. A company missing from checked is unknown, not a company without dividends.',
           },
           performance: {
             since: days[0]?.d ?? null,

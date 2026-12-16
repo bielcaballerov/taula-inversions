@@ -5,6 +5,7 @@ import { bioName, lockEnabled, passkeyError, passkeysSupported, setLockEnabled, 
 import { dmy, parseNum, showNum } from '../format';
 import { TopBar } from '../ui';
 import { getKey, refreshPrices, setKey } from '../quotes';
+import { getPayoutsKey, neededPayouts, refreshPayouts, setPayoutsKey } from '../payouts';
 import { getClosesKey, neededCloses, refreshCloses, setClosesKey } from '../closes';
 
 type Put = <K extends Kind>(kind: K, items: Entity[K][]) => Promise<void>;
@@ -79,6 +80,8 @@ export function Ajustos({ data, put }: { data: Data; put: Put }) {
 
       <Historic data={data} put={put} />
 
+      <DividendKey data={data} put={put} />
+
       <section className="section form" aria-labelledby="h-backup">
         <div className="section-head"><h2 id="h-backup">Còpia de seguretat</h2></div>
         <p className="detail">Descarrega totes les dades en un fitxer JSON, o recupera-les d'una còpia. Abans d'importar, l'app revisa tot el fitxer: si una sola fila no és vàlida, no s'importa res.</p>
@@ -124,6 +127,42 @@ function Historic({ data, put }: { data: Data; put: Put }) {
         {saved && <button className="btn" type="button" onClick={() => { setClosesKey(''); setKeyInput(''); setSaved(false); setMsg({ ok: true, text: "Clau esborrada d'aquest dispositiu." }); }}>Esborra la clau</button>}
       </div>
       {last && <p className="detail">Hi ha historial de {data.closes.length} {data.closes.length === 1 ? 'valor' : 'valors'}. Última descàrrega: {dmy(last)}.</p>}
+      {msg && <p className={msg.ok ? 'ok' : 'error'} role="status">{msg.text}</p>}
+    </section>
+  );
+}
+
+function DividendKey({ data, put }: { data: Data; put: Put }) {
+  const [key, setKeyInput] = useState(getPayoutsKey);
+  const [saved, setSaved] = useState(!!getPayoutsKey());
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<Msg>(null);
+  const run = async () => {
+    setBusy(true); setMsg(null);
+    const r = await refreshPayouts(data, put);
+    setMsg({ ok: r.ok, text: r.message });
+    setBusy(false);
+  };
+  const save = async () => { setPayoutsKey(key.trim()); setSaved(true); await run(); };
+  const left = neededPayouts(data, todayLocal()).length;
+  const last = data.dividends.map((d) => d.fetched).sort().at(-1);
+  return (
+    <section className="section form" aria-labelledby="h-dividends">
+      <div className="section-head"><h2 id="h-dividends">Dividends de les empreses</h2></div>
+      <p className="detail">
+        Amb una clau gratuïta d'<a href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noopener noreferrer">Alpha Vantage</a>, l'app descarrega els dividends pagats i anunciats de les teves empreses dels EUA
+        i de les que segueixes. Consulta cada empresa un cop per setmana. El pla gratuït és per a ús personal i permet 25 consultes al dia.
+      </p>
+      <p className="note">La clau es guarda només en aquest dispositiu. Els dividends es desen a la teva base de dades i els veus a tots els dispositius.</p>
+      <label className="field">Clau d'Alpha Vantage
+        <input type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => { setKeyInput(e.target.value); setSaved(false); }} />
+      </label>
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+        {!saved && <button className="btn primary" type="button" onClick={save} disabled={busy || !key.trim()}>{busy ? 'Descarregant…' : 'Desa la clau i descarrega'}</button>}
+        {saved && <button className="btn" type="button" onClick={run} disabled={busy || left === 0}>{busy ? 'Descarregant…' : left ? "Descarrega'ls ara" : 'Al dia'}</button>}
+        {saved && <button className="btn" type="button" onClick={() => { setPayoutsKey(''); setKeyInput(''); setSaved(false); setMsg({ ok: true, text: "Clau esborrada d'aquest dispositiu." }); }}>Esborra la clau</button>}
+      </div>
+      {last && <p className="detail">{data.dividends.length === 1 ? 'Hi ha una empresa consultada' : `Hi ha ${data.dividends.length} empreses consultades`}. Última descàrrega: {dmy(last)}.</p>}
       {msg && <p className={msg.ok ? 'ok' : 'error'} role="status">{msg.text}</p>}
     </section>
   );

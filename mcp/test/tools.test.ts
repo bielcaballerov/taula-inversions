@@ -81,6 +81,16 @@ describe('tools', () => {
     expect((await o.get_portfolio()).computed.realized.netDividends).toBeCloseTo(1.7, 9);
   });
 
+  it('get_portfolio separates announced, estimated and unrecorded dividends', async () => {
+    const t = (await o.get_portfolio()).today, day = (n: number) => new Date(Date.parse(t + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10);
+    await store.put('purchases', [{ id: 'old', date: day(-60), ticker: 'KO', company: 'Coca-Cola', shares: 10, price: 60, fee: 1 }]);
+    await store.put('dividends', [{ ticker: 'KO', fetched: t, source: 's', currency: 'USD', eurRate: 0.5, items: [{ ex: day(-30), pay: day(-10), amount: 1 }, { ex: day(20), pay: day(40), amount: 2 }] }]);
+    const d = (await o.get_portfolio()).computed.dividends;
+    expect(d.announced.map((x) => x.gross)).toEqual([10]);
+    expect(d.estimated.map((x) => [x.gross, x.estimate])).toEqual([[5, true]]);
+    expect(d.paidButNotRecorded.map((x) => x.pay)).toEqual([day(-10)]);
+  });
+
   it('record_purchase with an unknown tranche records nothing', async () => {
     await expect(o.record_purchase({ date: '2026-12-09', ticker: 'X', company: 'X', shares: 1, price: 1, fee: 1, planId: 'nope' })).rejects.toThrow();
     expect(await store.list('purchases')).toHaveLength(3);

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { applyMovement, applyPurchase, cashChange, de, DEFAULT_ACCOUNT, isSale, matchSales, Movement, Purchase, sellable } from '@inversions/shared';
+import { accountHolding, applyMovement, applyPurchase, cashChange, de, DEFAULT_ACCOUNT, isSale, matchSales, Movement, Purchase, sellable } from '@inversions/shared';
 import { todayLocal, type Data } from '../data';
 import { TopBar } from '../ui';
 import { dmy, eur, parseNum, shares as showShares, showNum } from '../format';
@@ -10,7 +10,7 @@ type Type = keyof typeof TYPES;
 const BUTTON = { compra: 'Registrar la compra', venda: 'Registrar la venda', dividend: 'Registrar el dividend', aportacio: "Registrar l'aportació" };
 
 /** One form for everything the user did with their broker. It only writes down: it never places an order. */
-export function Nou({ data, put, type: initial, ticker: preset }: { data: Data; put: Put; type: string | null; ticker?: string }) {
+export function Nou({ data, put, type: initial, ticker: preset, day: paid, amount: paidGross }: { data: Data; put: Put; type: string | null; ticker?: string; day?: string; amount?: string }) {
   const type: Type = initial && initial in TYPES ? (initial as Type) : 'compra';
   const cfg = data.config[0];
   const stockAccounts = data.accounts.filter((a) => a.type === 'accions');
@@ -20,14 +20,14 @@ export function Nou({ data, put, type: initial, ticker: preset }: { data: Data; 
   for (const x of [...data.purchases, ...data.watch, ...data.plan]) known.set(x.ticker, x.company);
 
   const [planId, setPlanId] = useState('');
-  const [date, setDate] = useState(todayLocal());
+  const [date, setDate] = useState(/^\d{4}-\d{2}-\d{2}$/.test(paid ?? '') ? paid! : todayLocal());
   const [ticker, setTicker] = useState(preset ?? '');
   const [company, setCompany] = useState(known.get(preset ?? '') ?? '');
   const [shares, setShares] = useState('');
   const [price, setPrice] = useState('');
   const [fee, setFee] = useState(showNum(cfg?.rules.fee ?? 1));
   const [stockAccount, setStockAccount] = useState('');
-  const [gross, setGross] = useState('');
+  const [gross, setGross] = useState(Number(paidGross) > 0 ? showNum(Number(paidGross)) : '');
   const [taxForeign, setTaxForeign] = useState('');
   const [taxSpain, setTaxSpain] = useState('');
   const [target, setTarget] = useState('');
@@ -42,7 +42,7 @@ export function Nou({ data, put, type: initial, ticker: preset }: { data: Data; 
   // Data may still be loading on the first render, so defaults are worked out here and not in the state.
   const targets = withItems.flatMap((a) => a.items.map((i) => ({ key: `${a.id}/${i.name}`, account: a, item: i.name })));
   const goal = targets.find((t) => t.key === target) ?? targets[0];
-  const accountId = type === 'aportacio' ? goal?.account.id ?? '' : stockAccount || stockAccounts[0]?.id || DEFAULT_ACCOUNT;
+  const accountId = type === 'aportacio' ? goal?.account.id ?? '' : stockAccount || (type === 'dividend' && preset && accountHolding(data.purchases, preset)) || stockAccounts[0]?.id || DEFAULT_ACCOUNT;
   const account = data.accounts.find((a) => a.id === accountId);
   const options = [...new Map((type === 'venda' ? data.owned : data.purchases).filter((p) => (p.accountId ?? DEFAULT_ACCOUNT) === accountId).map((p) => [p.ticker, p.company]))];
   const tk = type === 'compra' ? ticker : options.some(([t]) => t === ticker) ? ticker : options[0]?.[0] ?? '';
@@ -103,7 +103,7 @@ export function Nou({ data, put, type: initial, ticker: preset }: { data: Data; 
     setSaving(true);
     try { await write(); } catch (err) {
       const code = (err as { code?: string })?.code;
-      setError(code === '23514' ? "La base de dades encara no accepta aquest tipus de moviment: falta executar 0002_movements.sql a l'editor SQL de Supabase."
+      setError(code === '23514' ? "La base de dades encara no accepta aquest tipus de moviment: falta executar 0004_open_kinds.sql a l'editor SQL de Supabase."
         : err instanceof Error && err.message.startsWith('Unknown') ? 'El compte, el fons o el tram ja no existeixen.' : "No s'ha pogut desar. Comprova la connexió.");
     } finally { setSaving(false); }
   };
@@ -155,7 +155,7 @@ export function Nou({ data, put, type: initial, ticker: preset }: { data: Data; 
             {type === 'dividend' && (
               <>
                 {companySelect}
-                <div className="grid2">{num('Dividend brut (€)', gross, setGross)}{day}</div>
+                <div className="grid2">{num('Dividend brut (€)', gross, setGross, paidGross ? { hint: "Calculat per l'app: revisa'l amb el broker" } : {})}{day}</div>
                 <div className="grid2">{num('Retingut a fora (€)', taxForeign, setTaxForeign, { optional: true, hint: "Al país de l'empresa" })}{num('Retingut aquí (€)', taxSpain, setTaxSpain, { optional: true, hint: 'A Espanya' })}</div>
               </>
             )}

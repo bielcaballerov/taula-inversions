@@ -7,3 +7,4 @@ export * from './prices';
 export * from './holdings';
 export * from './movements';
 export * from './performance';
+export * from './dividends';

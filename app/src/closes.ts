@@ -56,7 +56,7 @@ export async function refreshCloses(data: Data, put: Put): Promise<{ ok: boolean
     wait(HOUR);
     return {
       ok: false,
-      message: err.code === '23514' ? "La base de dades encara no accepta l'historial: falta executar 0003_closes.sql a l'editor SQL de Supabase."
+      message: err.code === '23514' ? "La base de dades encara no accepta l'historial: falta executar 0004_open_kinds.sql a l'editor SQL de Supabase."
         : err.message === 'key' ? 'Twelve Data no accepta la clau. Revisa-la.'
         : err.message === 'fx' ? "No s'ha pogut obtenir el tipus de canvi del BCE. No s'ha desat res."
         : "No s'ha pogut descarregar l'historial. Comprova la connexió.",
