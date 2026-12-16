@@ -14,8 +14,9 @@ export function keyOf<K extends Kind>(kind: K, item: Entity[K]): string {
   const i = item as Record<string, unknown>;
   switch (kind) {
     case 'config': return 'main';
+    case 'funds': return String(i.item);
     case 'history': return `${i.ticker}|${i.d}`;
-    case 'prices': case 'closes': case 'dividends': case 'watch': case 'analyses': case 'discarded': return String(i.ticker);
+    case 'prices': case 'closes': case 'dividends': case 'profiles': case 'watch': case 'analyses': case 'discarded': return String(i.ticker);
     default: return String(i.id);
   }
 }

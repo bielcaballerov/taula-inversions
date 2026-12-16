@@ -6,9 +6,10 @@ import { Card, Tabs, TopBar, WeightRow, type WeightItem } from '../ui';
 import { dmy, duration, eur, eur0, pct } from '../format';
 import { AnalysisList } from './Analisis';
 import { Dividends } from './Dividends';
+import { Fons } from './Fons';
 import { Rendiment } from './Rendiment';
 
-export const ANALISI_TABS: [string, string][] = [['#/analisi', 'Posicions'], ['#/analisi/rendiment', 'Rendiment'], ['#/analisi/dividends', 'Dividends'], ['#/analisi/tipus', "Tipus d'actiu"], ['#/analisi/tema', 'Tema'], ['#/analisis', 'Empreses']];
+export const ANALISI_TABS: [string, string][] = [['#/analisi', 'Posicions'], ['#/analisi/rendiment', 'Rendiment'], ['#/analisi/dividends', 'Dividends'], ['#/analisi/fons', 'Dins dels fons'], ['#/analisi/tipus', "Tipus d'actiu"], ['#/analisi/tema', 'Tema'], ['#/analisis', 'Empreses']];
 
 export function Analisi({ data, tab, today }: { data: Data; tab: string; today: string }) {
   const list = holdings(data.accounts, data.owned, data.prices);
@@ -21,6 +22,8 @@ export function Analisi({ data, tab, today }: { data: Data; tab: string; today: 
   if (tab === 'rendiment') return <><TopBar title="Anàlisi" /><Tabs label="Anàlisi" items={ANALISI_TABS} current="#/analisi/rendiment" /><Rendiment data={data} today={today} /></>;
 
   if (tab === 'dividends') return <><TopBar title="Anàlisi" /><Tabs label="Anàlisi" items={ANALISI_TABS} current="#/analisi/dividends" /><Dividends data={data} today={today} /></>;
+
+  if (tab === 'fons') return <><TopBar title="Anàlisi" /><Tabs label="Anàlisi" items={ANALISI_TABS} current="#/analisi/fons" /><Fons data={data} today={today} /></>;
 
   const rows = (groups: Group[], make: (g: Group, i: number) => Pick<WeightItem, 'icon' | 'name' | 'color' | 'href'>) => groups.map((g, i) => ({ id: g.id, raw: g.value, value: eur(g.value), share: g.share, ...make(g, i) }));
   const theme = (s: string) => s[0]!.toUpperCase() + s.slice(1);
@@ -49,7 +52,7 @@ export function Analisi({ data, tab, today }: { data: Data; tab: string; today: 
               <span className="arc-label">{eur(total)}</span>
             </Arc>
           </div>
-          {tab === 'tema' && <p className="chart-note">Cada acció va amb el seu tema. Els fons són diversificats i porten també empreses d'aquests temes a dins: l'app encara no les pot separar.</p>}
+          {tab === 'tema' && <p className="chart-note">Cada acció va amb el seu tema. Els fons són diversificats i porten també empreses d'aquests temes a dins: mira-ho a <a href="#/analisi/fons">Dins dels fons</a>.</p>}
           <Card>{items.map(({ raw: _, ...x }) => <WeightRow key={x.id} {...x} />)}{!items.length && <p className="muted">Encara no hi ha cap posició.</p>}</Card>
         </div>
         <div className="stack">

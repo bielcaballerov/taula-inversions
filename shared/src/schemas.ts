@@ -104,6 +104,32 @@ export const Payouts = z.object({
   items: z.array(z.object({ /** Ex-dividend day */ ex: date, /** Payment day, null if not announced */ pay: date.nullable(), amount: z.number().positive() })).max(200),
 });
 
+export const SECTORS = ['tecnologia', 'comunicacions', 'consum-discrecional', 'consum-basic', 'salut', 'finances', 'industria', 'energia', 'materials', 'serveis', 'immobiliari'] as const;
+export const Sector = z.enum(SECTORS);
+const weight = z.number().positive().max(100);
+const country = z.string().regex(/^[A-Z]{2}$/, 'ISO 3166 code, e.g. US');
+const weights = <T extends z.ZodType<{ pct: number }>>(item: T, key: (x: z.output<T>) => string, max: number) =>
+  z.array(item).max(max)
+    .refine((l) => l.reduce((s, x) => s + x.pct, 0) <= 101, 'The weights add up to more than 100 %')
+    .refine((l) => new Set(l.map(key)).size === l.length, 'Repeated entry: add its weights into one');
+
+/** What a fund holds inside, from its factsheet. One row per fund; `item` is the exact name used in the account. Lists may be partial. */
+export const Fund = z.object({
+  item: shortText,
+  isin: z.string().regex(/^[A-Z]{2}[A-Z0-9]{9}\d$/).optional(),
+  asOf: date,
+  source: shortText,
+  url: httpUrl.optional(),
+  /** Ongoing charge in % a year, null if unknown */
+  ter: z.number().min(0).max(10).nullable(),
+  companies: weights(z.object({ name: shortText, ticker: ticker.optional(), pct: weight }), (c) => c.ticker ?? c.name.toLowerCase(), 100),
+  sectors: weights(z.object({ sector: Sector, pct: weight }), (s) => s.sector, 11),
+  countries: weights(z.object({ country, pct: weight }), (c) => c.country, 100),
+});
+
+/** Sector and country of a company held directly. */
+export const Profile = z.object({ ticker, sector: Sector, country, asOf: date, source: shortText });
+
 export const PlanTranche = z.object({
   id: shortText,
   ticker,
@@ -220,6 +246,9 @@ export type Price = z.infer<typeof Price>;
 export type HistoryPoint = z.infer<typeof HistoryPoint>;
 export type Closes = z.infer<typeof Closes>;
 export type Payouts = z.infer<typeof Payouts>;
+export type Sector = z.infer<typeof Sector>;
+export type Fund = z.infer<typeof Fund>;
+export type Profile = z.infer<typeof Profile>;
 export type PlanTranche = z.infer<typeof PlanTranche>;
 export type WatchItem = z.infer<typeof WatchItem>;
 export type Analysis = z.infer<typeof Analysis>;
@@ -238,6 +267,8 @@ export const schemas = {
   history: HistoryPoint,
   closes: Closes,
   dividends: Payouts,
+  funds: Fund,
+  profiles: Profile,
   plan: PlanTranche,
   watch: WatchItem,
   analyses: Analysis,

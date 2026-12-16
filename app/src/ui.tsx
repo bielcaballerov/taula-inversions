@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { ArrowLeft, ChevronDown, Search, Settings } from 'lucide-react';
 import { num, tone } from './format';
 
@@ -50,7 +50,13 @@ export function TopBar({ title, back, start, children }: { title?: string; back?
 }
 
 export function Tabs({ label, items, current }: { label: string; items: [string, string][]; current: string }) {
-  return <nav className="tabs" aria-label={label}>{items.map(([href, l]) => <a key={href} href={href} aria-current={href === current ? 'page' : undefined}>{l}</a>)}</nav>;
+  const ref = useRef<HTMLElement>(null);
+  // Phones cut the row of tabs: bring the open one into view without moving the page.
+  useEffect(() => {
+    const nav = ref.current, tab = nav?.querySelector<HTMLElement>('[aria-current]');
+    if (nav && tab) nav.scrollLeft = tab.offsetLeft - nav.offsetLeft - (nav.clientWidth - tab.offsetWidth) / 2;
+  }, [current]);
+  return <nav ref={ref} className="tabs" aria-label={label}>{items.map(([href, l]) => <a key={href} href={href} aria-current={href === current ? 'page' : undefined}>{l}</a>)}</nav>;
 }
 
 export function Card({ title, aside, note, children, className = '' }: { title?: string; aside?: ReactNode; note?: ReactNode; children?: ReactNode; className?: string }) {

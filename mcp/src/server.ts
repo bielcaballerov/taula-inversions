@@ -15,7 +15,7 @@ type Def = { title: string; description: string; annotations: ToolAnnotations };
 const defs: Record<keyof ReturnType<typeof ops>, Def> = {
   get_portfolio: {
     title: 'Get portfolio',
-    description: `Read the whole investment table: accounts, every purchase and movement (sales, dividends, contributions), prices, buying plan, watchlist, discarded companies, recent opportunities, configuration and computed values (net worth, positions still held with P/L and weights, realized gains by FIFO, net dividends, announced and estimated dividends, performance of the shares against indexes, alerts, goal). All amounts in EUR. Call this first. ${RULES}`,
+    description: `Read the whole investment table: accounts, every purchase and movement (sales, dividends, contributions), prices, buying plan, watchlist, discarded companies, recent opportunities, configuration and computed values (net worth, positions still held with P/L and weights, realized gains by FIFO, net dividends, announced and estimated dividends, what is inside the funds and what they cost, performance of the shares against indexes, alerts, goal). All amounts in EUR. Call this first. ${RULES}`,
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
   record_purchase: {
@@ -66,6 +66,16 @@ const defs: Record<keyof ReturnType<typeof ops>, Def> = {
   save_analysis: {
     title: 'Save company analysis',
     description: `Save or replace the analysis card of a company: scores per criterion (1-5), pre-purchase checklist, entry strategy in tranches, verdict (seguir/descartar/esperar), body and sources. ${RULES}`,
+    annotations: { ...write, idempotentHint: true },
+  },
+  save_fund: {
+    title: 'Save what a fund holds',
+    description: 'Save or replace the composition of one fund or product: its exact name in the account, ISIN, yearly cost (ter, in %), biggest companies, sectors and countries with their weights in %, the date of those figures, and the source. Only figures read in the factsheet or the manager\'s site of that exact fund (check the ISIN); leave out what the source does not say, never estimate it. Add share classes of one company together and use the ticker the user holds. Map the sectors to the 11 fixed ids.',
+    annotations: { ...write, idempotentHint: true },
+  },
+  save_profiles: {
+    title: 'Save sector and country of shares',
+    description: 'Save the sector (one of 11 fixed ids) and the country (ISO code of the headquarters) of companies the user holds directly, with source and date, so they add up with the funds.',
     annotations: { ...write, idempotentHint: true },
   },
   discard_company: {

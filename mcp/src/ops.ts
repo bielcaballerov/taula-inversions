@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-  Account, Analysis, CalendarEvent, Contribution, Dividend, DividendFields, NewsItem, Sale, Opportunity, PlanTranche, Price, Purchase,
+  Account, Fund, Profile, holdings, xray, Analysis, CalendarEvent, Contribution, Dividend, DividendFields, NewsItem, Sale, Opportunity, PlanTranche, Price, Purchase,
   DEFAULT_ACCOUNT, accountValue, applyMovement, applyPurchase, INDEXES, dailyHistory, dividendNet, expectedDividends, unrecordedDividends, indexSeries, irr, isDividend, matchSales, maxDrawdown, performanceDays, sameMoney, openLots, planPriceUpdate, alerts, daysBetween, goalMonths, netWorth, positions,
   type DataStore, type Entity, type Kind,
 } from '@inversions/shared';
@@ -28,6 +28,8 @@ export const inputs = {
   add_opportunities: z.object({ opportunities: z.array(Opportunity.extend({ id: Opportunity.shape.id.optional() })).min(1).max(20) }),
   set_events: z.object({ events: z.array(CalendarEvent).max(100) }),
   save_analysis: Analysis,
+  save_fund: Fund,
+  save_profiles: z.object({ profiles: z.array(Profile).min(1).max(50) }),
   discard_company: z.object({ ticker: Purchase.shape.ticker, reason: z.string().min(1).max(2000), comebackIf: z.string().min(1).max(2000) }),
   update_plan: PlanTranche,
   cleanup: z.object({ newsDays: z.number().int().min(1).max(365).default(14), oppDays: z.number().int().min(1).max(365).default(30) }),
@@ -58,11 +60,12 @@ export function ops(store: DataStore, today: () => string = todayMadrid) {
   return {
     async get_portfolio() {
       const t = today();
-      const [accounts, bought, movements, prices, plan, watch, discarded, opportunities, saved, closes, payouts, cfg] = await Promise.all([
-        all('accounts'), all('purchases'), all('movements'), all('prices'), all('plan'), all('watch'), all('discarded'), all('opportunities'), all('history'), all('closes'), all('dividends'), config(),
+      const [accounts, bought, movements, prices, plan, watch, discarded, opportunities, saved, closes, payouts, funds, profiles, cfg] = await Promise.all([
+        all('accounts'), all('purchases'), all('movements'), all('prices'), all('plan'), all('watch'), all('discarded'), all('opportunities'), all('history'), all('closes'), all('dividends'), all('funds'), all('profiles'), config(),
       ]);
       const history = dailyHistory(saved, closes);
       const days = performanceDays(bought, movements, prices, history, t);
+      const inside = xray(holdings(accounts, openLots(bought, movements), prices), funds, profiles);
       const upcoming = expectedDividends(payouts, bought, movements, t);
       const { open: purchases, realized } = matchSales(bought, movements); // what is still held after the sales (FIFO)
       // A summary, not the raw history (it grows every day): enough to see trends and gaps.
@@ -94,6 +97,14 @@ export function ops(store: DataStore, today: () => string = todayMadrid) {
             paidButNotRecorded: unrecordedDividends(payouts, bought, movements, t),
             checked: payouts.map((p) => ({ ticker: p.ticker, fetched: p.fetched, source: p.source })),
             note: 'Next 12 months for the shares held, gross and in EUR at the exchange rate of the download. estimated repeats the payments of the last 12 months: never present it as announced or certain. A company missing from checked is unknown, not a company without dividends.',
+          },
+          xray: {
+            funds: funds.map((f) => ({ item: f.item, isin: f.isin ?? null, asOf: f.asOf, daysOld: daysBetween(f.asOf, t), source: f.source, url: f.url ?? null, ter: f.ter })),
+            topCompanies: inside.companies.slice(0, 15),
+            sharesAlsoInsideFunds: inside.overlap.map((c) => ({ ticker: c.ticker, direct: c.direct, throughFunds: c.through, pctOfInvested: c.share })),
+            sectors: inside.sectors, countries: inside.countries, costs: inside.costs, coveragePct: inside.coverage,
+            productsWithoutData: inside.missing, sharesWithoutProfile: inside.noProfile,
+            note: 'Weights through funds are a minimum: sources name only the biggest companies (coveragePct of the money in funds). unknown is money without detail; never spread it or guess it.',
           },
           performance: {
             since: days[0]?.d ?? null,
@@ -206,6 +217,22 @@ export function ops(store: DataStore, today: () => string = todayMadrid) {
       const existed = (await all('analyses')).some((x) => x.ticker === a.ticker);
       await store.put('analyses', [a]);
       return { saved: a.ticker, replacedPrevious: existed };
+    },
+
+    async save_fund(f: In<'save_fund'>) {
+      const names = (await all('accounts')).flatMap((a) => a.items.map((i) => i.name));
+      if (!names.includes(f.item)) throw new Error(`No fund or product is called '${f.item}'. Use one of these exact names: ${names.join(', ') || 'none'}. Nothing was saved.`);
+      if (f.asOf > today()) throw new Error('asOf is in the future. Nothing was saved.');
+      const old = (await all('funds')).find((x) => x.item === f.item);
+      if (old && old.asOf > f.asOf) throw new Error(`The saved composition is newer (${old.asOf}). Nothing was saved.`);
+      await store.put('funds', [f]);
+      const sum = (l: { pct: number }[]) => Math.round(l.reduce((s, x) => s + x.pct, 0) * 100) / 100;
+      return { saved: f.item, replaced: old?.asOf ?? null, coveredPct: { companies: sum(f.companies), sectors: sum(f.sectors), countries: sum(f.countries) } };
+    },
+
+    async save_profiles({ profiles }: In<'save_profiles'>) {
+      await store.put('profiles', profiles);
+      return { saved: profiles.map((p) => p.ticker) };
     },
 
     async discard_company({ ticker, reason, comebackIf }: In<'discard_company'>) {

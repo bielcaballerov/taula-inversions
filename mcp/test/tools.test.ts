@@ -91,6 +91,19 @@ describe('tools', () => {
     expect(d.paidButNotRecorded.map((x) => x.pay)).toEqual([day(-10)]);
   });
 
+  it('save_fund feeds the X-ray and refuses unknown names and older figures', async () => {
+    const item = (await store.list('accounts')).find((a) => a.id === 'fons')!.items[0]!;
+    const f = { item: item.name, asOf: '2026-11-30', source: 'Fitxa', ter: 0.2, companies: [{ name: 'Microsoft', ticker: 'MSFT', pct: 5 }], sectors: [], countries: [] };
+    await expect(o.save_fund({ ...f, item: 'nope' })).rejects.toThrow(/exact names/);
+    expect((await o.save_fund(f)).coveredPct.companies).toBe(5);
+    await expect(o.save_fund({ ...f, asOf: '2026-10-31' })).rejects.toThrow(/newer/);
+    await o.save_profiles({ profiles: [{ ticker: 'MSFT', sector: 'tecnologia', country: 'US', asOf: '2026-11-30', source: 's' }] });
+    const x = (await o.get_portfolio()).computed.xray;
+    expect(x.sharesAlsoInsideFunds[0]).toMatchObject({ ticker: 'MSFT', throughFunds: item.value * 0.05 });
+    expect(x.costs.year).toBeCloseTo(item.value * 0.002, 9);
+    expect(x.sharesWithoutProfile).not.toContain('MSFT');
+  });
+
   it('record_purchase with an unknown tranche records nothing', async () => {
     await expect(o.record_purchase({ date: '2026-12-09', ticker: 'X', company: 'X', shares: 1, price: 1, fee: 1, planId: 'nope' })).rejects.toThrow();
     expect(await store.list('purchases')).toHaveLength(3);
@@ -186,7 +199,7 @@ describe('MCP protocol', () => {
   it('lists all tools with the right annotations', async () => {
     const { tools } = await (await connect()).listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(['add_news', 'add_opportunities', 'cleanup', 'discard_company', 'follow_company', 'get_portfolio',
-      'record_contribution', 'record_dividend', 'record_purchase', 'record_sale', 'save_analysis', 'set_events', 'update_account', 'update_plan', 'update_prices']);
+      'record_contribution', 'record_dividend', 'record_purchase', 'record_sale', 'save_analysis', 'save_fund', 'save_profiles', 'set_events', 'update_account', 'update_plan', 'update_prices']);
     const by = Object.fromEntries(tools.map((t) => [t.name, t.annotations]));
     expect(by.cleanup?.destructiveHint).toBe(true);
     expect(by.discard_company?.destructiveHint).toBe(true);
