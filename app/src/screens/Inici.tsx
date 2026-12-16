@@ -19,7 +19,7 @@ export function Inici({ data, today, put, status }: { data: Data; today: string;
   const [view, setView] = useState('accions');
   const [scrub, setScrub] = useState<SeriesPoint | null>(null);
   const [editing, setEditing] = useState<Account | null>(null);
-  const { accounts, prices, plan, history } = data;
+  const { accounts, prices, plan, daily: history } = data;
   const cfg = data.config[0];
 
   const all = holdings(accounts, data.owned, prices);
@@ -118,6 +118,7 @@ export function Inici({ data, today, put, status }: { data: Data; today: string;
               <div className="perf-head"><span className="muted small">{view === 'accions' ? `Guany sobre el que has posat${realized.length || dividends.length ? ', amb vendes i dividends' : ''}` : 'Valor'}{shown ? `, ${shown.d === today ? 'avui' : dayMonth(shown.d)}` : ''}</span>{shown && (view === 'accions' ? <Badge v={shown.v} /> : <b>{eur(shown.v)}</b>)}</div>
               <Chart points={series} tone={chartTone as 'gain' | 'loss' | ''} baseline={view === 'accions' ? 0 : undefined} height={210} area format={(v) => (view === 'accions' ? pct(v) : eur0(v))} onScrub={setScrub}
                 markers={view === 'accions' ? [...new Set(purchases.map((p) => p.date))] : []} label={view === 'accions' ? `Rendiment de les accions: ${pct(series.at(-1)?.v ?? 0)}.` : `Patrimoni: ${eur(t.value)}.`} />
+              <a className="accent" href="#/analisi/rendiment">Compara-ho amb un índex</a>
             </Card>
           )}
           <Card title="Tipus d'actiu">

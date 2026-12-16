@@ -1,11 +1,18 @@
 // Dev-only sample content for `?demo` screenshots. Clearly fake: "Exemple" titles and example.com links. Never shipped (guarded by import.meta.env.DEV).
 import type { Entity } from '@inversions/shared';
 
-export function demoExtras(today: string): Partial<{ [K in 'news' | 'opportunities' | 'discarded' | 'history' | 'analyses' | 'movements']: Entity[K][] }> {
+export function demoExtras(today: string): Partial<{ [K in 'news' | 'opportunities' | 'discarded' | 'history' | 'analyses' | 'movements' | 'closes' | 'prices']: Entity[K][] }> {
   const ago = (n: number) => new Date(Date.parse(today + 'T00:00:00Z') - n * 86_400_000).toISOString().slice(0, 10);
   const walk = (ticker: string, start: number, drift: number) =>
     Array.from({ length: 40 }, (_, i) => ({ ticker, d: ago(40 - i), eur: +(start * (1 + drift * i + 0.03 * Math.sin(i / 3))).toFixed(2) }));
+  const closes = (ticker: string, end: number, drift: number, wave: number) => ({
+    ticker, fetched: today, source: 'Exemple',
+    points: Array.from({ length: 500 }, (_, i): [string, number] => [ago(500 - i), +(end * (1 - drift * (500 - i)) * (1 + wave * Math.sin(i / 11) + (wave / 2) * Math.sin(i / 3))).toFixed(2)]),
+  });
+  const shares = [{ c: closes('MSFT', 392, 0.0004, 0.04), company: 'Microsoft' }, { c: closes('ASML', 652, 0.0003, 0.06), company: 'ASML Holding' }, { c: closes('GOOGL', 168, 0.0006, 0.04), company: 'Alphabet' }];
   return {
+    prices: shares.map(({ c, company }) => ({ ticker: c.ticker, company, priceEur: c.points.at(-1)![1], asOf: c.points.at(-1)![0], source: c.source })),
+    closes: [...shares.map((s) => s.c), closes('IDX:URTH', 160, 0.0004, 0.015), closes('IDX:SPY', 640, 0.0005, 0.02)],
     history: [...walk('KO', 60, 0.002), ...walk('JNJ', 150, -0.003), ...walk('MSFT', 415, -0.0015)],
     movements: [
       { id: 'm1', type: 'aportacio', date: ago(38), accountId: 'fons', item: 'Fons MSCI World', amount: 240, fromCash: false, applied: false },

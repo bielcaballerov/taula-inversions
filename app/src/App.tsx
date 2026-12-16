@@ -2,6 +2,7 @@ import { Ajustos } from './screens/Ajustos';
 import { bioName, lockEnabled, markUnlocked, passkeysSupported, signInWithFaceId, unlockedAt, verifyOnDevice } from './faceid';
 import { shouldLock } from './lock';
 import { useAutoQuotes } from './quotes';
+import { useAutoCloses } from './closes';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { DEMO, supabase, todayLocal, useData, useSession } from './data';
@@ -54,6 +55,7 @@ function Shell({ session }: { session: Session }) {
   }, []);
   const { data, status, put, remove, follow } = useData(session.user.id);
   useAutoQuotes(data, status, put);
+  useAutoCloses(data, status, put);
   const today = todayLocal();
 
   const [section = '', rawParam, extra] = route.split('/');
@@ -69,7 +71,7 @@ function Shell({ session }: { session: Session }) {
   else if (section === 'pla') screen = <Pla data={data} today={today} put={put} />;
   else if (section === 'capital') screen = <Capital data={data} />;
   else if (section === 'analisis' && param) screen = <Analisis data={data} today={today} ticker={param} />;
-  else if (section === 'analisi' || section === 'analisis') screen = <Analisi data={data} tab={section === 'analisis' ? 'empreses' : param ?? 'posicions'} />;
+  else if (section === 'analisi' || section === 'analisis') screen = <Analisi data={data} today={today} tab={section === 'analisis' ? 'empreses' : param ?? 'posicions'} />;
   else if (section === 'ajustos') screen = <Ajustos data={data} put={put} />;
   else if (section === 'perfil') screen = <Perfil session={session} accounts={data.accounts} value={(a) => accountValue(a, data.owned, data.prices)} put={put} />;
   else if (section === 'noticies') screen = <Noticies data={data} today={today} tab={param ?? 'cartera'} follow={follow} />;

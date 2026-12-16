@@ -46,7 +46,7 @@ Tot funciona amb els plans gratuïts de Supabase, Cloudflare i GitHub Pages.
 
 Cal Node 22 o més nou.
 
-1. **Supabase**: crea un projecte, executa els fitxers de `supabase/migrations/` per ordre (`0001_init.sql` i `0002_movements.sql`) a l'editor SQL i crea el teu usuari a *Authentication › Users*. A *Authentication › Sign In / Providers*, desactiva **Allow new users to sign up**, perquè ningú més pugui crear-se un compte al teu projecte.
+1. **Supabase**: crea un projecte, executa els fitxers de `supabase/migrations/` per ordre (`0001_init.sql`, `0002_movements.sql` i `0003_closes.sql`) a l'editor SQL i crea el teu usuari a *Authentication › Users*. A *Authentication › Sign In / Providers*, desactiva **Allow new users to sign up**, perquè ningú més pugui crear-se un compte al teu projecte.
 2. **Variables**: copia `.env.example` a `.env` i omple-ho. El `.env` no es puja mai al repositori.
 3. **Instal·la**: `npm install`.
 4. **Dades inicials** (opcional): copia `shared/src/seed.example.json` a `shared/data/seed.local.json`, posa-hi les teves dades i executa `npm run import-seed`. Aquesta carpeta està ignorada pel git.

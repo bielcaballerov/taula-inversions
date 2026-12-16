@@ -1,12 +1,15 @@
 import { useState } from 'react';
-import { daysBetween, dividendNet, isDividend, matchSales, purchaseCost, saleProceeds, periodSlice, positions, tickerSeries, type SeriesPoint } from '@inversions/shared';
+import { daysBetween, movingAverage, dividendNet, isDividend, matchSales, purchaseCost, saleProceeds, periodSlice, positions, tickerSeries, type SeriesPoint } from '@inversions/shared';
 import type { Data } from '../data';
 import { Chart } from '../Chart';
 import { TickerAvatar } from '../brand';
 import { Badge, Card, PERIODS, Periods, Tile, TopBar, type Period } from '../ui';
-import { dayMonth, dmy, eur, eur0, pct, shares, signedEur, tone } from '../format';
+import { dayIn, dayMonth, dmy, eur, eur0, pct, shares, signedEur, tone } from '../format';
 import { NewsArticle } from './Noticies';
 import { Scores } from './Analisis';
+
+// Averages are drawn in colours far from the green and red of the price line.
+const AVERAGES: [number, string][] = [[50, 'var(--p2)'], [100, 'var(--p4)'], [200, 'var(--p7)']];
 
 /** Everything the app knows about one company, owned or not. */
 export function Empresa({ data, ticker, today }: { data: Data; ticker: string; today: string }) {
@@ -29,8 +32,10 @@ export function Empresa({ data, ticker, today }: { data: Data; ticker: string; t
     ...dividends.map((d) => ({ id: d.id, date: d.date, label: 'Dividend net', amount: dividendNet(d), sub: `brut ${eur(d.gross)}`, tone: '' })),
   ].sort((a, b) => b.date.localeCompare(a.date));
   const pending = data.plan.filter((t) => t.ticker === ticker && t.status === 'Pendent');
-  const full = tickerSeries(ticker, data.history, data.prices);
+  const full = tickerSeries(ticker, data.daily, data.prices);
   const series = periodSlice(full, today, PERIODS[period]);
+  const [averages, setAverages] = useState<number[]>([]);
+  const lines = AVERAGES.filter(([n]) => averages.includes(n)).map(([n, color]) => ({ points: movingAverage(full, n).filter((p) => series.length && p.d >= series[0]!.d), color }));
   const shown = scrub ?? series.at(-1);
   const move = series.length > 1 ? (shown!.v / series[0]!.v - 1) * 100 : null;
 
@@ -64,8 +69,15 @@ export function Empresa({ data, ticker, today }: { data: Data; ticker: string; t
           {watched?.why && <Card title="Per què la segueixes"><p className="detail">{watched.why}</p></Card>}
           <Card title="Preu" note={price ? `Preu del ${dmy(price.asOf)}. Font: ${price.source}.${daysBetween(price.asOf, today) > 30 ? ' Té més de 30 dies.' : ''}` : undefined}>
             <Periods value={period} onChange={(p) => { setPeriod(p); setScrub(null); }} />
-            {shown && <div className="perf-head"><span className="muted small">{move === null ? dayMonth(shown.d) : `Del ${dayMonth(series[0]!.d)} al ${dayMonth(shown.d)}`}</span><span className="head-total"><b>{eur(shown.v)}</b>{move !== null && <Badge v={move} />}</span></div>}
-            {full.length > 1 ? <Chart points={series} tone={tone(series.at(-1)!.v - series[0]!.v) as 'gain' | 'loss' | ''} area height={180} onScrub={setScrub} label={`Preu ${name}`} format={eur} /> : <p className="muted">Encara no hi ha prou preus guardats per fer el gràfic.</p>}
+            {shown && <div className="perf-head"><span className="muted small">{move === null ? dayMonth(shown.d) : `Del ${dayIn(series[0]!.d, series[0]!.d, series.at(-1)!.d)} al ${dayIn(shown.d, series[0]!.d, series.at(-1)!.d)}`}</span><span className="head-total"><b>{eur(shown.v)}</b>{move !== null && <Badge v={move} />}</span></div>}
+            {full.length > 1 ? <Chart points={series} tone={tone(series.at(-1)!.v - series[0]!.v) as 'gain' | 'loss' | ''} area height={180} onScrub={setScrub} label={`Preu ${name}`} format={eur} lines={lines} /> : <p className="muted">Encara no hi ha prou preus guardats per fer el gràfic.</p>}
+            {full.length > 1 && (
+              <div className="averages" role="group" aria-label="Mitjanes del preu">
+                <span className="muted small">Mitjana de dies</span>
+                {AVERAGES.map(([n, color]) => <button key={n} type="button" className="chip" disabled={full.length < n} aria-pressed={averages.includes(n)} onClick={() => setAverages(averages.includes(n) ? averages.filter((x) => x !== n) : [...averages, n])}><i style={{ background: color }} aria-hidden="true" />{n}</button>)}
+              </div>
+            )}
+            {full.length > 1 && full.length < 200 && <p className="chart-note">Hi ha {full.length} dies de preus. Cada mitjana surt quan n'hi ha prou.</p>}
           </Card>
           {trades.length > 0 && (
             <Card title="Moviments" aside={<a className="accent" href={`#/nou/compra/${encodeURIComponent(ticker)}`}>Registrar</a>}>

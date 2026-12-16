@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createClient, type Session } from '@supabase/supabase-js';
-import { MemoryStore, SupabaseStore, keyOf, kinds, openLots, seed, seedToCollections, writeCollections, type DataStore, type Entity, type Kind, type Seed } from '@inversions/shared';
+import { MemoryStore, SupabaseStore, keyOf, kinds, dailyHistory, openLots, seed, seedToCollections, writeCollections, type DataStore, type Entity, type Kind, type Seed } from '@inversions/shared';
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
@@ -14,7 +14,7 @@ const DEMO_EXTRAS = DEMO ? (await import('./demo')).demoExtras : null;
 
 type Stored = { [K in Kind]: Entity[K][] };
 /** Everything stored, plus `owned`: the purchases still held after the sales. Use it for anything about today's portfolio. */
-export type Data = Stored & { owned: Entity['purchases'][] };
+export type Data = Stored & { owned: Entity['purchases'][]; /** Daily prices: downloaded closes plus the ones saved by the app */ daily: Entity['history'][] };
 const empty = () => Object.fromEntries(kinds.map((k) => [k, []])) as unknown as Stored;
 
 export const todayLocal = () => new Date().toLocaleDateString('sv-SE');
@@ -110,6 +110,8 @@ export function useData(userId: string) {
     if (data.discarded.some((d) => d.ticker === item.ticker)) await remove('discarded', [item.ticker]);
   };
 
-  const full = useMemo<Data>(() => ({ ...data, owned: openLots(data.purchases, data.movements) }), [data]);
+  const owned = useMemo(() => openLots(data.purchases, data.movements), [data.purchases, data.movements]);
+  const daily = useMemo(() => dailyHistory(data.history, data.closes), [data.history, data.closes]);
+  const full = useMemo<Data>(() => ({ ...data, owned, daily }), [data, owned, daily]);
   return { data: full, status, put, remove, follow };
 }

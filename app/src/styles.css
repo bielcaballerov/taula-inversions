@@ -126,6 +126,11 @@ a.accent, button.accent { display: inline-flex; align-items: center; min-height:
 .flux-up, .flux-down { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 2px; } .flux-up { justify-content: flex-end; border-bottom: 1px solid var(--track); } .flux-down { margin-bottom: 4px; } .flux i { width: min(30px, 72%); flex: none; border-radius: 3px; }
 .legend.flux-legend { display: grid; grid-template-columns: 1fr 1fr; } @media (min-width: 900px) and (max-width: 1119px) { .legend.flux-legend { grid-template-columns: repeat(4, 1fr); } }
 
+.chart-line.extra { stroke-width: 1.75; }
+.averages { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; } .averages .chip { display: inline-flex; align-items: center; gap: 7px; } .averages .chip[aria-pressed='true'] { background: var(--card); color: var(--text); font-weight: 650; box-shadow: inset 0 0 0 2px var(--accent); } .averages .chip:disabled { opacity: 0.45; cursor: default; } .averages i { width: 14px; height: 3px; border-radius: 2px; }
+.versus { display: flex; flex-wrap: wrap; gap: 6px 18px; } .versus > span { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; } .versus i { width: 16px; height: 0; border-top: 2.5px solid; border-radius: 2px; } .versus i.dashed { border-top-style: dashed; }
+.months { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; } .months > div { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0; border-radius: 8px; background: var(--surface); font-size: 12.5px; } .months b { font-size: 12.5px; letter-spacing: -0.02em; } .months span { color: var(--text2); } .months .filled span { color: var(--text); }
+
 /* Cards and lists */
 .section { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 15px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); }
 @media (min-width: 900px) { .section { padding: 18px; } }

@@ -15,7 +15,7 @@ export function keyOf<K extends Kind>(kind: K, item: Entity[K]): string {
   switch (kind) {
     case 'config': return 'main';
     case 'history': return `${i.ticker}|${i.d}`;
-    case 'prices': case 'watch': case 'analyses': case 'discarded': return String(i.ticker);
+    case 'prices': case 'closes': case 'watch': case 'analyses': case 'discarded': return String(i.ticker);
     default: return String(i.id);
   }
 }
@@ -35,13 +35,20 @@ export class MemoryStore implements DataStore {
  * Rows live in table `docs` (see supabase/migrations). `userId` is written explicitly so the same class
  * works with the user's session (RLS checks it) and with the service-role key (MCP worker, import script).
  */
+const PAGE = 1000;
+
 export class SupabaseStore implements DataStore {
   constructor(private db: SupabaseClient, private userId: string) {}
 
   async list<K extends Kind>(kind: K): Promise<Entity[K][]> {
-    const { data, error } = await this.db.from('docs').select('data').eq('user_id', this.userId).eq('kind', kind);
-    if (error) throw error;
-    return data.map((r) => r.data as Entity[K]);
+    // PostgREST cuts every answer at 1,000 rows without saying so: the price history would lose days.
+    const out: Entity[K][] = [];
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await this.db.from('docs').select('data').eq('user_id', this.userId).eq('kind', kind).order('id').range(from, from + PAGE - 1);
+      if (error) throw error;
+      out.push(...data.map((r) => r.data as Entity[K]));
+      if (data.length < PAGE) return out;
+    }
   }
 
   async put<K extends Kind>(kind: K, items: Entity[K][]) {

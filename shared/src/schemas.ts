@@ -84,6 +84,15 @@ export const HistoryPoint = z.object({
   fx: z.number().positive().optional(),
 });
 
+/** Daily closes in EUR of one company or index, oldest first. One row per ticker, replaced whole. */
+export const Closes = z.object({
+  ticker,
+  /** Day it was downloaded */
+  fetched: date,
+  source: shortText,
+  points: z.array(z.tuple([date, z.number().positive()])).min(1).max(5000),
+});
+
 export const PlanTranche = z.object({
   id: shortText,
   ticker,
@@ -198,6 +207,7 @@ export type Contribution = z.infer<typeof Contribution>;
 export type Movement = z.infer<typeof Movement>;
 export type Price = z.infer<typeof Price>;
 export type HistoryPoint = z.infer<typeof HistoryPoint>;
+export type Closes = z.infer<typeof Closes>;
 export type PlanTranche = z.infer<typeof PlanTranche>;
 export type WatchItem = z.infer<typeof WatchItem>;
 export type Analysis = z.infer<typeof Analysis>;
@@ -214,6 +224,7 @@ export const schemas = {
   movements: Movement,
   prices: Price,
   history: HistoryPoint,
+  closes: Closes,
   plan: PlanTranche,
   watch: WatchItem,
   analyses: Analysis,

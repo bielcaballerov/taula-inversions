@@ -42,6 +42,15 @@ describe('tools', () => {
     expect(await store.list('purchases')).toHaveLength(4);
   });
 
+  it('compares the shares with an index once its closes are stored', async () => {
+    expect((await o.get_portfolio()).computed.performance.indexes[0]).toMatchObject({ name: 'MSCI World', pct: null, sameMoney: null });
+    await store.put('closes', [{ ticker: 'IDX:URTH', fetched: '2026-12-09', source: 's', points: [['2026-11-20', 100], ['2026-12-08', 110]] }]);
+    const p = (await o.get_portfolio()).computed.performance;
+    expect(p.since).toBe('2026-11-23');
+    expect(p.indexes[0]!.pct).toBeCloseTo(10, 9);
+    expect(p.irr!.annual).toBeNull();
+  });
+
   it('records a sale by FIFO: cash, positions and realized gain', async () => {
     const r = await o.record_sale(inputs.record_sale.parse({ date: '2026-12-08', ticker: 'MSFT', company: 'Microsoft', shares: 1, price: 450, fee: 1 }));
     expect(r.realizedGain).toBeCloseTo(449 - 400.4, 6);

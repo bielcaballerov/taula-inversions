@@ -5,16 +5,19 @@ import { holdingColors, HoldingAvatar, TYPES, TypeAvatar } from '../brand';
 import { Card, Tabs, TopBar, WeightRow, type WeightItem } from '../ui';
 import { dmy, duration, eur, eur0, pct } from '../format';
 import { AnalysisList } from './Analisis';
+import { Rendiment } from './Rendiment';
 
-export const ANALISI_TABS: [string, string][] = [['#/analisi', 'Posicions'], ['#/analisi/tipus', "Tipus d'actiu"], ['#/analisi/tema', 'Tema'], ['#/analisis', 'Empreses']];
+export const ANALISI_TABS: [string, string][] = [['#/analisi', 'Posicions'], ['#/analisi/rendiment', 'Rendiment'], ['#/analisi/tipus', "Tipus d'actiu"], ['#/analisi/tema', 'Tema'], ['#/analisis', 'Empreses']];
 
-export function Analisi({ data, tab }: { data: Data; tab: string }) {
+export function Analisi({ data, tab, today }: { data: Data; tab: string; today: string }) {
   const list = holdings(data.accounts, data.owned, data.prices);
   const color = holdingColors(list);
   const cfg = data.config[0];
   const total = list.reduce((s, h) => s + h.value, 0);
 
   if (tab === 'empreses') return <><TopBar title="Anàlisi" /><Tabs label="Anàlisi" items={ANALISI_TABS} current="#/analisis" /><AnalysisList data={data} /></>;
+
+  if (tab === 'rendiment') return <><TopBar title="Anàlisi" /><Tabs label="Anàlisi" items={ANALISI_TABS} current="#/analisi/rendiment" /><Rendiment data={data} today={today} /></>;
 
   const rows = (groups: Group[], make: (g: Group, i: number) => Pick<WeightItem, 'icon' | 'name' | 'color' | 'href'>) => groups.map((g, i) => ({ id: g.id, raw: g.value, value: eur(g.value), share: g.share, ...make(g, i) }));
   const theme = (s: string) => s[0]!.toUpperCase() + s.slice(1);

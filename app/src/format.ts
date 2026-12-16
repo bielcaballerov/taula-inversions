@@ -20,6 +20,8 @@ const DAYS = ['dg.', 'dl.', 'dt.', 'dc.', 'dj.', 'dv.', 'ds.'];
 const at = (d: string) => new Date(d + 'T12:00:00');
 /** "9 des." */
 export const dayMonth = (d: string) => `${at(d).getDate()} ${MONTHS[at(d).getMonth()]}`;
+/** "9 des.", or "9 des. 2025" when the dates around it span more than 300 days */
+export const dayIn = (d: string, from: string, to: string) => dayMonth(d) + (Date.parse(to) - Date.parse(from) > 300 * 86_400_000 ? ` ${d.slice(0, 4)}` : '');
 /** "dt. 15 des." */
 export const weekdayDay = (d: string) => `${DAYS[at(d).getDay()]} ${dayMonth(d)}`;
 /** "14/10/2026" */

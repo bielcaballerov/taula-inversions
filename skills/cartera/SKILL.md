@@ -55,6 +55,10 @@ If the date is earlier than the account's `asOf`, ask me whether the stored cash
 6. Net worth and goal progress in one line (say the estimate counts contributions only, no returns).
 7. Sources with links. Say the app is updated.
 
+## Performance
+
+If I ask how I'm doing against the market, use `computed.performance`: the return of my shares since the first purchase, the IRR and the same money in each index. Say that it covers individual shares only (funds have no history), that under a year the IRR is for the period and not yearly, and that it looks at the past. If an index has no figures, tell me to add a free Twelve Data key in Ajustos; never look the figures up to fill the gap.
+
 ## Rules
 
 - Never recommend buying or selling or when to do it. For Anthropic, remind me that Claude is an Anthropic model and has a conflict of interest.

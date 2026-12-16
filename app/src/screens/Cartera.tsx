@@ -31,7 +31,7 @@ export function Cartera({ data, today, put }: { data: Data; today: string; put: 
   const change = (h: Holding) => {
     if (period === 'Màx') return undefined;
     if (!h.ticker) return null;
-    const c = changeOver(tickerSeries(h.ticker, data.history, data.prices), today, PERIODS[period]!);
+    const c = changeOver(tickerSeries(h.ticker, data.daily, data.prices), today, PERIODS[period]!);
     return c && { pct: c.pct, eur: (c.to.v - c.from.v) * h.shares! };
   };
   const priced = list.filter((h) => h.ticker && h.priced).map((h) => data.prices.find((p) => p.ticker === h.ticker)!);

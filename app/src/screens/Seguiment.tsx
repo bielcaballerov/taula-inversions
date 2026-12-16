@@ -29,7 +29,7 @@ export function Seguiment({ data, today, follow }: { data: Data; today: string; 
       <Card title="Empreses que segueixes" aside={<span className="muted small">Últims 30 dies</span>}>
         {watch.length === 0 && <p className="muted">Encara no segueixes cap empresa. Pots seguir-ne des de les notícies de mercat o des de les oportunitats.</p>}
         {watch.map((w) => {
-          const s = tickerSeries(w.ticker, data.history, data.prices), ch = changeOver(s, today, 30), latest = s.at(-1);
+          const s = tickerSeries(w.ticker, data.daily, data.prices), ch = changeOver(s, today, 30), latest = s.at(-1);
           return (
             <a key={w.ticker} className="row" href={`#/empresa/${encodeURIComponent(w.ticker)}`}>
               <TickerAvatar ticker={w.ticker} />

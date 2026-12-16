@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
   Account, Analysis, CalendarEvent, Contribution, Dividend, DividendFields, NewsItem, Sale, Opportunity, PlanTranche, Price, Purchase,
-  DEFAULT_ACCOUNT, accountValue, applyMovement, applyPurchase, dividendNet, isDividend, matchSales, openLots, planPriceUpdate, alerts, daysBetween, goalMonths, netWorth, positions,
+  DEFAULT_ACCOUNT, accountValue, applyMovement, applyPurchase, INDEXES, dailyHistory, dividendNet, indexSeries, irr, isDividend, matchSales, maxDrawdown, performanceDays, sameMoney, openLots, planPriceUpdate, alerts, daysBetween, goalMonths, netWorth, positions,
   type DataStore, type Entity, type Kind,
 } from '@inversions/shared';
 
@@ -58,9 +58,11 @@ export function ops(store: DataStore, today: () => string = todayMadrid) {
   return {
     async get_portfolio() {
       const t = today();
-      const [accounts, bought, movements, prices, plan, watch, discarded, opportunities, history, cfg] = await Promise.all([
-        all('accounts'), all('purchases'), all('movements'), all('prices'), all('plan'), all('watch'), all('discarded'), all('opportunities'), all('history'), config(),
+      const [accounts, bought, movements, prices, plan, watch, discarded, opportunities, saved, closes, cfg] = await Promise.all([
+        all('accounts'), all('purchases'), all('movements'), all('prices'), all('plan'), all('watch'), all('discarded'), all('opportunities'), all('history'), all('closes'), config(),
       ]);
+      const history = dailyHistory(saved, closes);
+      const days = performanceDays(bought, movements, prices, history, t);
       const { open: purchases, realized } = matchSales(bought, movements); // what is still held after the sales (FIFO)
       // A summary, not the raw history (it grows every day): enough to see trends and gaps.
       const monthAgo = addDays(t, -30);
@@ -84,6 +86,17 @@ export function ops(store: DataStore, today: () => string = todayMadrid) {
             sales: realized.map((r) => ({ id: r.sale.id, date: r.sale.date, ticker: r.sale.ticker, shares: r.sale.shares, cost: r.cost, proceeds: r.proceeds, gain: r.gain, pct: r.pct })),
             gain: realized.reduce((s, r) => s + r.gain, 0),
             netDividends: movements.filter(isDividend).reduce((s, d) => s + dividendNet(d), 0),
+          },
+          performance: {
+            since: days[0]?.d ?? null,
+            ttwrorPct: days.at(-1)?.ttwror ?? null,
+            irr: irr(days),
+            maxDrawdown: maxDrawdown(days),
+            indexes: INDEXES.map((x) => {
+              const c = closes.find((k) => k.ticker === x.id);
+              return { name: x.name, followedThrough: x.fund, pct: indexSeries(days, c).at(-1)?.v ?? null, sameMoney: sameMoney(days, c), closesFetched: c?.fetched ?? null };
+            }),
+            note: 'Individual shares only, in EUR, fees and dividends included. ttwrorPct and irr.period are for the whole time since the first purchase, not yearly. irr.annual is null under one year.',
           },
           alerts: alerts({ accounts, purchases, prices, plan, config: cfg, today: t }),
           goal: {

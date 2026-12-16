@@ -1,6 +1,6 @@
 import { useId, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { SeriesPoint } from '@inversions/shared';
-import { dayMonth } from './format';
+import { dayIn } from './format';
 
 interface Props {
   points: SeriesPoint[];
@@ -16,19 +16,21 @@ interface Props {
   /** Writes the highest and lowest value on the chart */
   format?: (v: number) => string;
   onScrub?: (p: SeriesPoint | null) => void;
+  /** Other lines on the same scale, for comparison */
+  lines?: { points: SeriesPoint[]; color: string; dashed?: boolean }[];
 }
 
 const W = 1000; // viewBox width; the SVG stretches horizontally, strokes stay crisp with non-scaling-stroke
 const PAD = 22;
 
-export function Chart({ points, tone, label, height = 190, markers = [], baseline, area, format, onScrub }: Props) {
+export function Chart({ points, tone, label, height = 190, markers = [], baseline, area, format, onScrub, lines = [] }: Props) {
   const [hover, setHover] = useState<number | null>(null);
   const gid = useId();
   if (!points.length) return <div className="chart-empty" style={{ height }}>Encara no hi ha prou dades per dibuixar el gràfic.</div>;
 
   const t = points.map((p) => Date.parse(p.d));
   const t0 = t[0]!, t1 = t.at(-1)!;
-  const vals = points.map((p) => p.v).concat(baseline ?? []);
+  const vals = points.map((p) => p.v).concat(baseline ?? [], ...lines.map((l) => l.points.map((p) => p.v)));
   let lo = Math.min(...vals), hi = Math.max(...vals);
   if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
   const x = (i: number) => (t1 === t0 ? (i / Math.max(points.length - 1, 1)) * W : ((t[i]! - t0) / (t1 - t0)) * W);
@@ -73,6 +75,7 @@ export function Chart({ points, tone, label, height = 190, markers = [], baselin
             <path d={`${d} L${W} ${floor} L0 ${floor} Z`} fill={`url(#${gid})`} />
           </>
         )}
+        {lines.map((l) => <path key={l.color} d={l.points.map((p, i) => `${i ? 'L' : 'M'}${(((Date.parse(p.d) - t0) / (t1 - t0 || 1)) * W).toFixed(1)} ${y(p.v).toFixed(1)}`).join(' ')} className="chart-line extra" style={{ stroke: l.color }} strokeDasharray={l.dashed ? '5 4' : undefined} vectorEffect="non-scaling-stroke" />)}
         <path d={d} className="chart-line" vectorEffect="non-scaling-stroke" />
       </svg>
       {markers.map((m) => {
@@ -86,7 +89,7 @@ export function Chart({ points, tone, label, height = 190, markers = [], baselin
       {hover !== null && <span className="chart-cursor" style={{ left: pos(hover).left }} />}
       <span className="chart-dot" style={pos(end)} />
     </div>
-    {points.length > 1 && <div className="chart-axis" aria-hidden="true"><span>{dayMonth(points[0]!.d)}</span><span>{dayMonth(points.at(-1)!.d)}</span></div>}
+    {points.length > 1 && <div className="chart-axis" aria-hidden="true"><span>{dayIn(points[0]!.d, points[0]!.d, points.at(-1)!.d)}</span><span>{dayIn(points.at(-1)!.d, points[0]!.d, points.at(-1)!.d)}</span></div>}
     </div>
   );
 }
