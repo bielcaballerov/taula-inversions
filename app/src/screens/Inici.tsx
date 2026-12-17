@@ -64,7 +64,7 @@ export function Inici({ data, full, picked, onPick, today, put, status }: ViewPr
         <div className="stack">
           <div className="arc-card">
             <Arc key={picked} label={`Cartera: ${eur(t.value)}`} segments={list.map((h) => ({
-              id: h.id, label: h.type === 'efectiu' ? `Efectiu, ${h.name}` : h.name, value: h.value, color: color(h.id), aria: `${h.name}: ${eur(h.value)}`,
+              id: h.id, label: h.type === 'efectiu' ? `Efectiu, ${h.name}` : h.name, value: h.value, color: color(h.id), aria: `${h.name}: ${eur(h.value)}, ${pct((t.value > 0 ? h.value / t.value : 0) * 100, false)} del total`,
               detail: <><strong>{eur(h.value)}</strong><span className="arc-change">{pct((t.value > 0 ? h.value / t.value : 0) * 100, false)} del total</span></>,
             }))}>
               <strong>{eur(t.value)}</strong>

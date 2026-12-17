@@ -40,7 +40,7 @@ export function Empresa({ data, ticker, today, put, remove }: { put: Put; remove
   const full = tickerSeries(ticker, data.daily, data.prices);
   const series = periodSlice(full, today, PERIODS[period]);
   const [averages, setAverages] = useState<number[]>([]);
-  const lines = AVERAGES.filter(([n]) => averages.includes(n)).map(([n, color]) => ({ points: movingAverage(full, n).filter((p) => series.length && p.d >= series[0]!.d), color }));
+  const lines = AVERAGES.filter(([n]) => averages.includes(n)).map(([n, color]) => ({ points: movingAverage(full, n).filter((p) => series.length && p.d >= series[0]!.d), color, name: `Mitjana de ${n} dies` }));
   const shown = scrub ?? series.at(-1);
   const move = series.length > 1 ? (shown!.v / series[0]!.v - 1) * 100 : null;
 

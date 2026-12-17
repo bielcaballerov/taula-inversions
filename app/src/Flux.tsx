@@ -18,7 +18,8 @@ export function Flux({ months }: { months: MonthFlow[] }) {
       <p className="perf-head" aria-live="polite"><span className="muted small">{month ? name(month.month) : months.length === 1 ? 'Aquest mes' : `${months.length} mesos`}</span><span className="small flux-sum"><span>Posat <b>{eur(sum('put'))}</b></span><span>Recuperat <b>{eur(sum('back'))}</b></span></span></p>
       <div className="flux" role="group" aria-label="Flux de diners per mes">
         {months.map((m) => (
-          <button key={m.month} type="button" aria-pressed={m.month === picked} aria-label={`${name(m.month)}: posat ${eur(m.put)}, recuperat ${eur(m.back)}`} onClick={() => setPicked(m.month === picked ? null : m.month)}>
+          <button key={m.month} type="button" aria-pressed={m.month === picked} onClick={() => setPicked(m.month === picked ? null : m.month)}>
+            <span className="sr-only">{`${name(m.month)}: posat ${eur(m.put)}, recuperat ${eur(m.back)}`}</span>
             <span className="flux-up" style={{ height: px(top) + 8 }}>{(['contributions', 'buys'] as const).map((k) => m[k] > 0 && <i key={k} style={{ height: px(m[k]), background: PARTS.find((p) => p[0] === k)![2] }} />)}</span>
             <span className="flux-down" style={{ height: bottom > 0 ? px(bottom) + 8 : 0 }}>{(['sales', 'dividends'] as const).map((k) => m[k] > 0 && <i key={k} style={{ height: px(m[k]), background: PARTS.find((p) => p[0] === k)![2] }} />)}</span>
             <span aria-hidden="true">{MONTH_NAMES[Number(m.month.slice(5)) - 1]!.slice(0, months.length > 8 ? 1 : 3)}</span>

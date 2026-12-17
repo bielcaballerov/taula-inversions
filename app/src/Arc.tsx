@@ -32,7 +32,7 @@ export function Arc({ segments, children, label }: { segments: ArcSegment[]; chi
             role="button" tabIndex={0} aria-pressed={sel?.id === s.id} aria-label={s.aria} onClick={() => toggle(s.id)} onKeyDown={(e) => onKey(e, s.id)} />;
         })}
       </svg>
-      <div className="arc-mid" aria-live="polite">{sel ? <><span className="arc-label">{sel.label}</span>{sel.detail}</> : children}</div>
+      <div className="arc-mid">{sel ? <><span className="arc-label">{sel.label}</span>{sel.detail}</> : children}</div>
     </div>
   );
 }

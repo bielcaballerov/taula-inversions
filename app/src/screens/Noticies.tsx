@@ -56,6 +56,7 @@ export function Noticies({ data, today, tab, follow }: { data: Data; today: stri
       <TopBar title="Notícies" />
       <Tabs label="Notícies" items={TABS} current={scope === 'cartera' ? '#/noticies' : `#/noticies/${scope}`} />
       <Card>
+        <h2 className="sr-only">{TABS.find(([href]) => href.endsWith(scope))?.[1] ?? TABS[0]![1]}</h2>
         {items.length === 0 && <p className="muted">Encara no hi ha notícies aquí. Escriu /noticies-borsa a Claude.</p>}
         {items.map((n) => (
           <NewsArticle key={n.id} n={n} today={today}>

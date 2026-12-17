@@ -106,6 +106,7 @@ a.accent, button.accent { display: inline-flex; align-items: center; min-height:
 .chart { position: relative; touch-action: pan-y; cursor: crosshair; color: var(--text); }
 .chart.gain { color: var(--gain); } .chart.loss { color: var(--loss); }
 .chart svg { display: block; overflow: visible; }
+.chart input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; } .chart:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
 .chart-line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .chart-base { stroke: var(--track); stroke-width: 1; stroke-dasharray: 3 4; }
 .chart-dot, .chart-marker { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; pointer-events: none; }
@@ -258,3 +259,12 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
 .import-company { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: 12px; align-items: end; padding: 10px 0; border-bottom: 1px solid var(--line); }
 summary { min-height: 44px; display: flex; align-items: center; color: var(--accent); font-weight: 600; font-size: 14px; cursor: pointer; } details.summary .prose { margin-bottom: 10px; }
 .row > .btn.small { align-self: center; padding: 0 12px; font-size: 14px; }
+
+/* Keyboard and screen readers */
+h1:focus { outline: none; } /* focused by the app when the screen changes, not a control */
+.skip { position: fixed; top: 8px; left: 8px; z-index: 20; min-height: 44px; padding: 0 16px; border: 0; border-radius: var(--rs); background: var(--accent-bg); color: var(--accent-text); font-weight: 600; } .skip:not(:focus) { clip-path: inset(50%); width: 1px; min-height: 0; height: 1px; padding: 0; overflow: hidden; }
+/* Windows high contrast removes backgrounds: keep the ones that carry data and mark what is pressed */
+@media (forced-colors: active) {
+  .arc-seg, .stackbar, .stackbar u, .weight-bar i, .weight-bar u, .legend i, .split-key i, .flux i, .bars-col i, .month-line i, .steps u, .chart, .spark, .versus i, .chip i, .avatar { forced-color-adjust: none; }
+  [aria-pressed='true'], .nav [aria-current], .tabs [aria-current], .types [aria-current] { outline: 2px solid Highlight; outline-offset: -2px; }
+}

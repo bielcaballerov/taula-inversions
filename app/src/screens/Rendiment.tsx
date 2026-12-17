@@ -41,12 +41,12 @@ export function Rendiment({ data, today }: { data: Data; today: string }) {
         <div className="stack">
           <Card title="Accions i índex" aside={<Select small label="Índex" value={indexId} onChange={setIndexId} options={INDEXES.map((i): [string, string] => [i.id, i.name])} />}
             note={closes && other.length ? `En euros. L'índex se segueix amb el fons ${index.fund}, amb dividends reinvertits. Font: ${closes.source}, del ${dmy(closes.fetched)}.` : undefined}>
-            <div className="versus" aria-live="polite">
+            <div className="versus">
               <span><i style={{ color: `var(--${tone(total) || 'text'})` }} aria-hidden="true" />Les teves accions <Badge v={mine[at]!.v} /></span>
               {other.length > 0 && <span><i className="dashed" style={{ color: INDEX_COLOR }} aria-hidden="true" />{index.name} <Badge v={other[at]!.v} /></span>}
               <span className="muted">{scrub ? dayIn(scrub.d, mine[0]!.d, today) : `Des del ${dayIn(mine[0]!.d, mine[0]!.d, today)}`}</span>
             </div>
-            <Chart points={mine} tone={tone(total) as 'gain' | 'loss' | ''} baseline={0} height={230} onScrub={setScrub} format={(v) => pct(v)} lines={other.length ? [{ points: other, color: INDEX_COLOR, dashed: true }] : []}
+            <Chart points={mine} tone={tone(total) as 'gain' | 'loss' | ''} baseline={0} height={230} onScrub={setScrub} format={(v) => pct(v)} lines={other.length ? [{ points: other, color: INDEX_COLOR, dashed: true, name: index.name }] : []}
               label={`Rendibilitat de les accions: ${pct(total)}${other.length ? `. ${index.name}: ${pct(other.at(-1)!.v)}` : ''}.`} />
             {!other.length && <p className="detail">{closes && closes.points.at(-1)![0] <= mine[0]!.d ? "L'índex només té preus de tancament: encara no hi ha el d'aquest període." : closes ? `L'historial de l'índex no arriba fins al ${dmy(mine[0]!.d)}.` : <>Per comparar-te amb un índex cal l'historial de preus. <a href="#/ajustos">Posa-hi una clau gratuïta a Ajustos</a>.</>}</p>}
           </Card>

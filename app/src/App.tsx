@@ -1,26 +1,27 @@
-import { Ajustos } from './screens/Ajustos';
 import { bioName, lockEnabled, markUnlocked, passkeysSupported, signInWithFaceId, unlockedAt, verifyOnDevice } from './faceid';
 import { shouldLock } from './lock';
 import { useAutoQuotes } from './quotes';
 import { useAutoCloses } from './closes';
 import { useAutoPayouts } from './payouts';
 import { getPicked, savePicked, viewData } from './views';
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { DEMO, supabase, todayLocal, useData, useSession } from './data';
 import { Inici } from './screens/Inici';
 import { Cartera } from './screens/Cartera';
-import { Noticies } from './screens/Noticies';
-import { Seguiment } from './screens/Seguiment';
-import { Moviments } from './screens/Moviments';
-import { Nou } from './screens/Nou';
+import { Ajustos } from './screens/Ajustos';
+import { Analisi } from './screens/Analisi';
+import { Analisis } from './screens/Analisis';
+import { Capital } from './screens/Capital';
+import { Empresa } from './screens/Empresa';
 import { Importa } from './screens/Importa';
+import { Moviments } from './screens/Moviments';
+import { Noticies } from './screens/Noticies';
+import { Nou } from './screens/Nou';
 import { Organitza } from './screens/Organitza';
 import { Pla } from './screens/Pla';
-import { Capital } from './screens/Capital';
-import { Analisis } from './screens/Analisis';
-import { Empresa } from './screens/Empresa';
-import { Analisi } from './screens/Analisi';
+import { Seguiment } from './screens/Seguiment';
+import { ErrorBoundary } from './ErrorBoundary';
 import { AccountDialog } from './AccountDialog';
 import { Cerca } from './Cerca';
 import { TypeAvatar } from './brand';
@@ -61,6 +62,7 @@ function Shell({ session }: { session: Session }) {
   useAutoQuotes(data, status, put);
   useAutoCloses(data, status, put);
   useAutoPayouts(data, status, put);
+  const before = useRef<string | null>(null); // route on screen before this one
   const today = todayLocal();
   const [picked, setPicked] = useState(getPicked);
   const view = { picked, onPick: (v: string) => { savePicked(v); setPicked(v); } };
@@ -89,6 +91,7 @@ function Shell({ session }: { session: Session }) {
 
   return (
     <div className="shell">
+      <button type="button" className="skip" onClick={() => document.querySelector<HTMLElement>('main h1')?.focus()}>Ves al contingut</button>
       <nav className="nav" aria-label="Seccions">
         <span className="brand"><Mark />Inversions</span>
         {ROUTES.map(({ path, label, Icon }) => (
@@ -96,11 +99,35 @@ function Shell({ session }: { session: Session }) {
         ))}
         <a className="btn primary nav-add" href="#/nou"><Plus size={18} aria-hidden="true" />Registrar</a>
       </nav>
-      <main className={['', 'cartera', 'empresa', 'seguiment', 'moviments', 'pla', 'analisi'].includes(section) ? 'main wide' : 'main'}>{screen}</main>
-      {['', 'cartera', 'moviments', 'seguiment', 'pla'].includes(section) && <a className="fab" href="#/nou" aria-label="Registrar un moviment"><Plus size={26} aria-hidden="true" /></a>}
+      <main className={['', 'cartera', 'empresa', 'seguiment', 'moviments', 'pla', 'analisi'].includes(section) ? 'main wide' : 'main'}>
+        <ErrorBoundary key={section}>
+          {screen}
+          <Arrival route={route} before={before} />
+        </ErrorBoundary>
+        {['', 'cartera', 'moviments', 'seguiment', 'pla'].includes(section) && <a className="fab" href="#/nou" aria-label="Registrar un moviment"><Plus size={26} aria-hidden="true" /></a>}
+      </main>
       <Cerca data={data} />
     </div>
   );
+}
+
+/**
+ * Tells screen readers and keyboards that the screen changed: page title, and focus on the open tab or the heading.
+ * Rendered after the screen, so its heading is already there.
+ */
+function Arrival({ route, before }: { route: string; before: RefObject<string | null> }) {
+  useEffect(() => {
+    const h1 = document.querySelector<HTMLElement>('main h1'), tab = document.querySelector<HTMLElement>('main :is(.tabs, .types) [aria-current]');
+    const name = [tab?.textContent, h1?.textContent].filter(Boolean).join(', ');
+    document.title = name ? `${name} | Taula d'inversions` : "Taula d'inversions";
+    if (h1) h1.tabIndex = -1;
+    const last = before.current, lost = document.activeElement === document.body;
+    before.current = route;
+    if (last === null || last === route) return; // just opened
+    // Changing tab keeps the focus where it is, unless the tab itself was redrawn.
+    if (last.split('/')[0] !== route.split('/')[0] || lost) ((lost && tab) || h1)?.focus({ preventScroll: true });
+  }, [route, before]);
+  return null;
 }
 
 function Login() {

@@ -17,7 +17,7 @@ const LONG: Record<Period, string> = { Avui: 'Avui', '1S': 'Una setmana', '1M': 
 export function Periods({ value, onChange }: { value: Period; onChange: (p: Period) => void }) {
   return (
     <div className="periods" role="group" aria-label="Període">
-      {(Object.keys(PERIODS) as Period[]).map((p) => <button key={p} aria-pressed={p === value} aria-label={LONG[p]} onClick={() => onChange(p)}>{p}</button>)}
+      {(Object.keys(PERIODS) as Period[]).map((p) => <button key={p} aria-pressed={p === value} aria-label={`${p}: ${LONG[p]}`} onClick={() => onChange(p)}>{p}</button>)}
     </div>
   );
 }

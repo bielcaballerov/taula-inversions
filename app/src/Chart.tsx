@@ -1,6 +1,6 @@
-import { useId, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useId, useState, type PointerEvent } from 'react';
 import type { SeriesPoint } from '@inversions/shared';
-import { dayIn } from './format';
+import { dayIn, dmy, num } from './format';
 
 interface Props {
   points: SeriesPoint[];
@@ -17,7 +17,7 @@ interface Props {
   format?: (v: number) => string;
   onScrub?: (p: SeriesPoint | null) => void;
   /** Other lines on the same scale, for comparison */
-  lines?: { points: SeriesPoint[]; color: string; dashed?: boolean }[];
+  lines?: { points: SeriesPoint[]; color: string; dashed?: boolean; name: string }[];
 }
 
 const W = 1000; // viewBox width; the SVG stretches horizontally, strokes stay crisp with non-scaling-stroke
@@ -51,12 +51,8 @@ export function Chart({ points, tone, label, height = 190, markers = [], baselin
     points.forEach((_, i) => { if (Math.abs(x(i) - fx) < Math.abs(x(best) - fx)) best = i; });
     pick(best);
   };
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    e.preventDefault();
-    const cur = hover ?? points.length - 1;
-    pick(Math.min(points.length - 1, Math.max(0, cur + (e.key === 'ArrowRight' ? 1 : -1))));
-  };
+  const say = (v: number) => format?.(v) || num(v);
+  const spoken = (i: number) => [`${dmy(points[i]!.d)}: ${say(points[i]!.v)}`, ...lines.flatMap((l) => { const p = l.points.find((q) => q.d === points[i]!.d); return p ? `${l.name} ${say(p.v)}` : []; })].join(', ');
 
   const pos = (i: number) => ({ left: `${(x(i) / W) * 100}%`, top: y(points[i]!.v) });
   const end = hover ?? points.length - 1;
@@ -64,9 +60,11 @@ export function Chart({ points, tone, label, height = 190, markers = [], baselin
   return (
     <div>
     <div
-      className={`chart ${tone}`} style={{ height }} tabIndex={0} role="img" aria-label={label}
-      onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={() => pick(null)} onKeyDown={onKey} onBlur={() => pick(null)}
+      className={`chart ${tone}`} style={{ height }} {...(points.length < 2 && { role: 'img', 'aria-label': label })}
+      onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={() => pick(null)}
     >
+      {/* Invisible slider over the drawing: keyboards and screen readers go through it day by day. */}
+      {points.length > 1 && <input type="range" min={0} max={points.length - 1} value={end} aria-label={label} aria-valuetext={spoken(end)} onChange={(e) => pick(Number(e.target.value))} onBlur={() => pick(null)} />}
       <svg viewBox={`0 0 ${W} ${height}`} preserveAspectRatio="none" width="100%" height={height} aria-hidden="true">
         {baseline !== undefined && <line x1="0" x2={W} y1={y(baseline)} y2={y(baseline)} className="chart-base" vectorEffect="non-scaling-stroke" />}
         {area && points.length > 1 && (
@@ -84,7 +82,7 @@ export function Chart({ points, tone, label, height = 190, markers = [], baselin
       })}
       {format && hover === null && points.length > 2 && [Math.max(...points.map((p) => p.v)), Math.min(...points.map((p) => p.v))].map((v, k) => {
         const i = points.findIndex((p) => p.v === v), f = x(i) / W;
-        return <span key={k} className="chart-peak" style={{ top: y(v) + (k ? 8 : -24), left: `${f * 100}%`, transform: `translateX(${f < 0.15 ? 0 : f > 0.85 ? -100 : -50}%)` }}>{format(v)}</span>;
+        return <span key={k} className="chart-peak" aria-hidden="true" style={{ top: y(v) + (k ? 8 : -24), left: `${f * 100}%`, transform: `translateX(${f < 0.15 ? 0 : f > 0.85 ? -100 : -50}%)` }}>{format(v)}</span>;
       })}
       {hover !== null && <span className="chart-cursor" style={{ left: pos(hover).left }} />}
       <span className="chart-dot" style={pos(end)} />

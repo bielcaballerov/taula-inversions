@@ -11,6 +11,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['apple-touch-icon.png'],
+      workbox: { globPatterns: ['**/*.{js,css,html}', '**/inter-latin-wght-normal-*.woff2'] }, // the font too, for offline
       manifest: {
         name: "Taula d'inversions",
         short_name: 'Inversions',
