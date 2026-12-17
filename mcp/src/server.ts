@@ -15,7 +15,7 @@ type Def = { title: string; description: string; annotations: ToolAnnotations };
 const defs: Record<keyof ReturnType<typeof ops>, Def> = {
   get_portfolio: {
     title: 'Get portfolio',
-    description: `Read the whole investment table: accounts, every purchase and movement (sales, dividends, contributions), prices, buying plan, watchlist, discarded companies, recent opportunities, configuration and computed values (net worth, positions still held with P/L and weights, realized gains by FIFO, net dividends, announced and estimated dividends, what is inside the funds and what they cost, performance of the shares against indexes, alerts, goal). All amounts in EUR. Call this first. ${RULES}`,
+    description: `Read the whole investment table: accounts, every purchase and movement (sales, dividends, contributions), prices, buying plan, watchlist, the user's own tags and notes, discarded companies, recent opportunities, configuration and computed values (net worth, positions still held with P/L and weights, realized gains by FIFO, net dividends, announced and estimated dividends, what is inside the funds and what they cost, yearly tax figures, performance of the shares against indexes, alerts, goal). All amounts in EUR. Call this first. ${RULES}`,
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
   record_purchase: {
@@ -71,6 +71,11 @@ const defs: Record<keyof ReturnType<typeof ops>, Def> = {
   save_fund: {
     title: 'Save what a fund holds',
     description: 'Save or replace the composition of one fund or product: its exact name in the account, ISIN, yearly cost (ter, in %), biggest companies, sectors and countries with their weights in %, the date of those figures, and the source. Only figures read in the factsheet or the manager\'s site of that exact fund (check the ISIN); leave out what the source does not say, never estimate it. Add share classes of one company together and use the ticker the user holds. Map the sectors to the 11 fixed ids.',
+    annotations: { ...write, idempotentHint: true },
+  },
+  save_summary: {
+    title: 'Save the weekly summary',
+    description: `Save the summary of the week that the app shows in Home and in the news: a short title, the body in Catalan and plain text (no HTML or Markdown; blank lines between parts) and the links used. One per day; sending it again replaces it. ${RULES}`,
     annotations: { ...write, idempotentHint: true },
   },
   save_profiles: {

@@ -91,6 +91,20 @@ describe('tools', () => {
     expect(d.paidButNotRecorded.map((x) => x.pay)).toEqual([day(-10)]);
   });
 
+  it('get_portfolio returns the tax figures of the year', async () => {
+    await o.record_dividend(inputs.record_dividend.parse({ date: '2026-12-08', ticker: 'MSFT', company: 'Microsoft', gross: 100, taxForeign: 15 }));
+    expect((await o.get_portfolio()).computed.tax.years[0]).toMatchObject({ year: 2026, gross: 100, tax: 19, foreignCredit: 15, result: 4, dividends: 1 });
+  });
+
+  it('save_summary keeps one a day and refuses future dates and unsafe links', async () => {
+    const s = { title: 'Setmana', body: 'Text', sources: ['https://example.com/a'] };
+    expect(await o.save_summary(s)).toMatchObject({ replaced: false });
+    expect(await o.save_summary({ ...s, title: 'Nova' })).toMatchObject({ replaced: true });
+    expect((await store.list('summaries')).map((x) => x.title)).toEqual(['Nova']);
+    await expect(o.save_summary({ ...s, date: '2999-01-01' })).rejects.toThrow(/future/);
+    expect(() => inputs.save_summary.parse({ ...s, sources: ['javascript:alert(1)'] })).toThrow();
+  });
+
   it('save_fund feeds the X-ray and refuses unknown names and older figures', async () => {
     const item = (await store.list('accounts')).find((a) => a.id === 'fons')!.items[0]!;
     const f = { item: item.name, asOf: '2026-11-30', source: 'Fitxa', ter: 0.2, companies: [{ name: 'Microsoft', ticker: 'MSFT', pct: 5 }], sectors: [], countries: [] };
@@ -199,7 +213,7 @@ describe('MCP protocol', () => {
   it('lists all tools with the right annotations', async () => {
     const { tools } = await (await connect()).listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(['add_news', 'add_opportunities', 'cleanup', 'discard_company', 'follow_company', 'get_portfolio',
-      'record_contribution', 'record_dividend', 'record_purchase', 'record_sale', 'save_analysis', 'save_fund', 'save_profiles', 'set_events', 'update_account', 'update_plan', 'update_prices']);
+      'record_contribution', 'record_dividend', 'record_purchase', 'record_sale', 'save_analysis', 'save_fund', 'save_profiles', 'save_summary', 'set_events', 'update_account', 'update_plan', 'update_prices']);
     const by = Object.fromEntries(tools.map((t) => [t.name, t.annotations]));
     expect(by.cleanup?.destructiveHint).toBe(true);
     expect(by.discard_company?.destructiveHint).toBe(true);

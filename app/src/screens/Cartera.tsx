@@ -4,6 +4,7 @@ import type { Data } from '../data';
 import { AccountDialog } from '../AccountDialog';
 import { holdingColors, HoldingAvatar, TYPES } from '../brand';
 import { Badge, Card, PERIODS, Periods, Tabs, TopBar, type Period } from '../ui';
+import { ViewSelect, type ViewProps } from '../views';
 import { dmy, eur, num, signedEur, tone } from '../format';
 
 export const CarteraTabs = ({ current }: { current: string }) => <Tabs label="Cartera" current={current} items={[['#/cartera', 'Posicions'], ['#/seguiment', 'En seguiment'], ['#/moviments', 'Moviments']]} />;
@@ -23,11 +24,11 @@ export function HoldingRow({ h, color, onEdit, change }: { h: Holding; color: st
   return h.ticker ? <a className="row" href={`#/empresa/${encodeURIComponent(h.ticker)}`}>{inner}</a> : <button className="row" onClick={onEdit}>{inner}</button>;
 }
 
-export function Cartera({ data, today, put }: { data: Data; today: string; put: (k: 'accounts', a: Account[]) => Promise<void> }) {
+export function Cartera({ data, full, picked, onPick, today, put }: ViewProps & { data: Data; /** Uncut: the only accounts that may be edited */ full: Data; today: string; put: (k: 'accounts', a: Account[]) => Promise<void> }) {
   const [editing, setEditing] = useState<Account | null>(null);
   const [period, setPeriod] = useState<Period>('Màx');
   const list = holdings(data.accounts, data.owned, data.prices);
-  const color = holdingColors(list);
+  const color = holdingColors(holdings(full.accounts, full.owned, full.prices));
   const change = (h: Holding) => {
     if (period === 'Màx') return undefined;
     if (!h.ticker) return null;
@@ -37,11 +38,11 @@ export function Cartera({ data, today, put }: { data: Data; today: string; put: 
   const priced = list.filter((h) => h.ticker && h.priced).map((h) => data.prices.find((p) => p.ticker === h.ticker)!);
   return (
     <>
-      <TopBar title="Cartera" />
+      <TopBar title="Cartera"><ViewSelect data={full} picked={picked} onPick={onPick} /></TopBar>
       <CarteraTabs current="#/cartera" />
       <Periods value={period} onChange={setPeriod} />
       {period !== 'Màx' && <p className="chart-note">Canvi del preu de cada acció en aquest període, o des del primer preu guardat si n'hi ha menys.</p>}
-      {list.length === 0 && <p className="muted">Encara no hi ha res. Registra la primera compra amb el botó +.</p>}
+      {list.length === 0 && <p className="muted">{data === full ? 'Encara no hi ha res. Registra la primera compra amb el botó +.' : 'No hi ha res en aquesta vista.'}</p>}
       <div className="columns">
         {groupHoldings(list, (h) => h.type).map((g) => {
           const type = g.id as keyof typeof TYPES, t = totals(g.items);
@@ -50,7 +51,7 @@ export function Cartera({ data, today, put }: { data: Data; today: string; put: 
             <Card key={g.id} title={TYPES[type].label} aside={<span className="head-total"><b>{eur(g.value)}</b>{period === 'Màx' && t.pct !== null && <Badge v={t.pct} />}</span>}
               note={stale.length ? <span className="warn">Dades del {dmy(stale[0]!.asOf)}. Toca una fila per actualitzar-les.</span>
                 : type === 'accions' && priced.length ? `Preus del ${[...new Set(priced.map((p) => dmy(p.asOf)))].join(', ')}. Font: ${[...new Set(priced.map((p) => p.source))].join(', ')}.` : undefined}>
-              {g.items.map((h) => <HoldingRow key={h.id} h={h} color={color(h.id)} change={change(h)} onEdit={() => setEditing(data.accounts.find((a) => a.id === h.accountId) ?? null)} />)}
+              {g.items.map((h) => <HoldingRow key={h.id} h={h} color={color(h.id)} change={change(h)} onEdit={() => setEditing(full.accounts.find((a) => a.id === h.accountId) ?? null)} />)}
             </Card>
           );
         })}

@@ -29,6 +29,7 @@ export function Moviments({ data, today, put, remove }: { data: Data; today: str
     <>
       <TopBar title="Cartera" />
       <CarteraTabs current="#/moviments" />
+      <a className="btn small" href="#/importa">Importar un CSV</a>
       <dl className="tiles four">
         <Tile label="Guany realitzat" value={realized.length ? signedEur(gain) : 'Cap venda'} tone={realized.length ? tone(gain) : ''} badge={cost > 0 ? (gain / cost) * 100 : null} />
         <Tile label="Dividends nets" value={dividends.length ? eur(dividends.reduce((s, d) => s + dividendNet(d), 0)) : 'Cap'} />
@@ -87,7 +88,7 @@ function EntryDialog({ e, data, realized, put, remove, onClose }: { e: Entry; da
   if (account) lines.push(['Compte', account.name]);
   if (tranche) lines.push(['Tram', tranche.tranche]);
 
-  const changes = e.type === 'compra' || e.applied;
+  const changes = e.applied !== false;
   const erase = async () => {
     setBusy(true); setError('');
     try {

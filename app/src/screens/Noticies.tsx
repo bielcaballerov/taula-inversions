@@ -4,9 +4,9 @@ import { daysBetween, type NewsItem } from '@inversions/shared';
 import type { Data } from '../data';
 import { TickerAvatar } from '../brand';
 import { Card, Tabs, TopBar } from '../ui';
-import { dayMonth } from '../format';
+import { dayMonth, dmy } from '../format';
 
-const TABS: [string, string][] = [['#/noticies', 'La meva cartera'], ['#/noticies/seguiment', 'En seguiment'], ['#/noticies/mercat', 'Mercat']];
+const TABS: [string, string][] = [['#/noticies', 'La meva cartera'], ['#/noticies/seguiment', 'En seguiment'], ['#/noticies/mercat', 'Mercat'], ['#/noticies/resum', 'Resum']];
 
 /** Only http(s) links reach an href (the schema already enforces it; this guards cached or older data). */
 export const safeHref = (u: string) => (/^https?:\/\//i.test(u) ? u : undefined);
@@ -49,6 +49,8 @@ export function Noticies({ data, today, tab, follow }: { data: Data; today: stri
     try { await follow({ ticker: n.ticker, company: n.company, size: n.size, sector: n.sector, why: n.why }); } finally { setBusy(null); }
   };
 
+  if (tab === 'resum') return <><TopBar title="Notícies" /><Tabs label="Notícies" items={TABS} current="#/noticies/resum" /><Resums data={data} /></>;
+
   return (
     <>
       <TopBar title="Notícies" />
@@ -68,6 +70,28 @@ export function Noticies({ data, today, tab, follow }: { data: Data; today: stri
         Ningú pot saber per endavant què pujarà. El que no està confirmat per una font fiable porta l'etiqueta <b>Rumor</b>.
         Davant d'una notícia molt viral, val la pena esperar 24 hores abans de decidir res. Desconfia de promeses de multiplicar diners, grups de WhatsApp o Telegram i presses.
       </p>
+    </>
+  );
+}
+
+/** Weekly summaries written by Claude, newest open. Always plain text. */
+function Resums({ data }: { data: Data }) {
+  const list = [...data.summaries].sort((a, b) => b.date.localeCompare(a.date));
+  const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
+  return (
+    <>
+      {list.length === 0 && <Card title="Encara no hi ha cap resum"><p className="detail">Demana a Claude: «Fes-me el resum de la setmana». Hi sortirà com ha anat la teva cartera, què ha passat i quines dates venen.</p></Card>}
+      {list.map((s, i) => (
+        <Card key={s.id} title={s.title} note={`Escrit per Claude el ${dmy(s.date)}. No és cap recomanació.`}>
+          <details className="summary" open={i === 0}>
+            <summary>{i === 0 ? 'Amaga o mostra' : 'Llegir-lo'}</summary>
+            <p className="prose">{s.body}</p>
+            {s.sources.length > 0 && <p className="detail">Fonts: {s.sources.map((u, j) => <span key={u}>{j > 0 && ', '}{safeHref(u) ? <a href={u} target="_blank" rel="noopener noreferrer">{host(u)}</a> : u}</span>)}.</p>}
+          </details>
+        </Card>
+      ))}
+      {list.some((s) => /anthropic/i.test(s.title + s.body)) && <p className="chart-note">Claude és un model d'Anthropic: conflicte d'interessos.</p>}
+      <p className="chart-note">Ningú pot saber per endavant què pujarà.</p>
     </>
   );
 }

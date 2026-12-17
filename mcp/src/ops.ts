@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-  Account, Fund, Profile, holdings, xray, Analysis, CalendarEvent, Contribution, Dividend, DividendFields, NewsItem, Sale, Opportunity, PlanTranche, Price, Purchase,
+  Account, Fund, Profile, Summary, holdings, xray, taxYears, Analysis, CalendarEvent, Contribution, Dividend, DividendFields, NewsItem, Sale, Opportunity, PlanTranche, Price, Purchase,
   DEFAULT_ACCOUNT, accountValue, applyMovement, applyPurchase, INDEXES, dailyHistory, dividendNet, expectedDividends, unrecordedDividends, indexSeries, irr, isDividend, matchSales, maxDrawdown, performanceDays, sameMoney, openLots, planPriceUpdate, alerts, daysBetween, goalMonths, netWorth, positions,
   type DataStore, type Entity, type Kind,
 } from '@inversions/shared';
@@ -29,6 +29,7 @@ export const inputs = {
   set_events: z.object({ events: z.array(CalendarEvent).max(100) }),
   save_analysis: Analysis,
   save_fund: Fund,
+  save_summary: Summary.omit({ id: true, date: true }).extend({ date: Summary.shape.date.optional() }),
   save_profiles: z.object({ profiles: z.array(Profile).min(1).max(50) }),
   discard_company: z.object({ ticker: Purchase.shape.ticker, reason: z.string().min(1).max(2000), comebackIf: z.string().min(1).max(2000) }),
   update_plan: PlanTranche,
@@ -60,8 +61,8 @@ export function ops(store: DataStore, today: () => string = todayMadrid) {
   return {
     async get_portfolio() {
       const t = today();
-      const [accounts, bought, movements, prices, plan, watch, discarded, opportunities, saved, closes, payouts, funds, profiles, cfg] = await Promise.all([
-        all('accounts'), all('purchases'), all('movements'), all('prices'), all('plan'), all('watch'), all('discarded'), all('opportunities'), all('history'), all('closes'), all('dividends'), all('funds'), all('profiles'), config(),
+      const [accounts, bought, movements, prices, plan, watch, discarded, opportunities, saved, closes, payouts, funds, profiles, notes, summaries, cfg] = await Promise.all([
+        all('accounts'), all('purchases'), all('movements'), all('prices'), all('plan'), all('watch'), all('discarded'), all('opportunities'), all('history'), all('closes'), all('dividends'), all('funds'), all('profiles'), all('notes'), all('summaries'), config(),
       ]);
       const history = dailyHistory(saved, closes);
       const days = performanceDays(bought, movements, prices, history, t);
@@ -82,6 +83,7 @@ export function ops(store: DataStore, today: () => string = todayMadrid) {
         accounts: accounts.map((a) => ({ ...a, value: accountValue(a, purchases, prices), daysOld: daysBetween(a.asOf, t) })),
         purchases: bought, movements, prices, historySummary, plan, watch, discarded,
         opportunities: opportunities.filter((o) => daysBetween(o.date, t) <= 30),
+        notes, lastSummary: summaries.map((s) => s.date).sort().at(-1) ?? null,
         config: cfg,
         computed: {
           netWorth: total,
@@ -97,6 +99,10 @@ export function ops(store: DataStore, today: () => string = todayMadrid) {
             paidButNotRecorded: unrecordedDividends(payouts, bought, movements, t),
             checked: payouts.map((p) => ({ ticker: p.ticker, fetched: p.fetched, source: p.source })),
             note: 'Next 12 months for the shares held, gross and in EUR at the exchange rate of the download. estimated repeats the payments of the last 12 months: never present it as announced or certain. A company missing from checked is unknown, not a company without dividends.',
+          },
+          tax: {
+            years: taxYears(bought, movements, +t.slice(0, 4)).map(({ sales, dividends: paid, ...y }) => ({ ...y, deferredLosses: sales.reduce((s, x) => s + x.deferred, 0), sales: sales.length, dividends: paid.length })),
+            note: 'Spanish income tax (common territory), for information only: the user must check it with the tax office. gains already leaves out losses deferred by buying back within two months; carry is what is left to offset and lasts four years. result assumes no other savings income and no personal allowance. Sales of funds and crypto are not recorded.',
           },
           xray: {
             funds: funds.map((f) => ({ item: f.item, isin: f.isin ?? null, asOf: f.asOf, daysOld: daysBetween(f.asOf, t), source: f.source, url: f.url ?? null, ter: f.ter })),
@@ -228,6 +234,16 @@ export function ops(store: DataStore, today: () => string = todayMadrid) {
       await store.put('funds', [f]);
       const sum = (l: { pct: number }[]) => Math.round(l.reduce((s, x) => s + x.pct, 0) * 100) / 100;
       return { saved: f.item, replaced: old?.asOf ?? null, coveredPct: { companies: sum(f.companies), sectors: sum(f.sectors), countries: sum(f.countries) } };
+    },
+
+    async save_summary(s: In<'save_summary'>) {
+      const t = today(), date = s.date ?? t;
+      if (date > t) throw new Error('The date is in the future. Nothing was saved.');
+      const old = await all('summaries');
+      await store.put('summaries', [{ ...s, id: date, date }]); // one a day: sending it again replaces it
+      const extra = old.map((x) => x.id).filter((id) => id !== date).sort().reverse().slice(51); // a year of them
+      if (extra.length) await store.remove('summaries', extra);
+      return { saved: date, replaced: old.some((x) => x.id === date) };
     },
 
     async save_profiles({ profiles }: In<'save_profiles'>) {

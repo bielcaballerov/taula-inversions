@@ -9,3 +9,6 @@ export * from './movements';
 export * from './performance';
 export * from './dividends';
 export * from './xray';
+export * from './tax';
+export * from './organize';
+export * from './csv';

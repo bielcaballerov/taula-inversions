@@ -1,6 +1,6 @@
 # Skills de Claude
 
-`/cartera`, `/noticies-borsa` i `/analitza-empresa`. Fan servir les eines del connector **Inversions** (servidor MCP de `/mcp`) i responen sempre en català.
+`/cartera`, `/noticies-borsa`, `/analitza-empresa` i `/resum-setmanal`. Fan servir les eines del connector **Inversions** (servidor MCP de `/mcp`) i responen sempre en català.
 
 ## Pujar-les al compte de Claude
 

@@ -13,6 +13,6 @@
     "build": "npm run build -w app",
     "dev": "npm run dev -w app",
     "import-seed": "npm run import-seed -w shared",
-    "skills:zip": "rm -rf skills/dist && mkdir -p skills/dist && for s in cartera noticies-borsa analitza-empresa; do (cd skills && zip -qr dist/$s.zip $s); done && ls skills/dist"
+    "skills:zip": "rm -rf skills/dist && mkdir -p skills/dist && for s in cartera noticies-borsa analitza-empresa resum-setmanal; do (cd skills && zip -qr dist/$s.zip $s); done && ls skills/dist"
   }
 }

@@ -6,6 +6,8 @@ import { TickerAvatar } from '../brand';
 import { Badge, Card, PERIODS, Periods, Tile, TopBar, type Period } from '../ui';
 import { dayIn, dayMonth, dmy, eur, eur0, pct, shares, signedEur, tone } from '../format';
 import { NewsArticle } from './Noticies';
+import { NoteDialog, type Remove } from '../NoteDialog';
+import type { Put } from './Moviments';
 import { Scores } from './Analisis';
 import { CompanyDividends } from './Dividends';
 
@@ -13,8 +15,9 @@ import { CompanyDividends } from './Dividends';
 const AVERAGES: [number, string][] = [[50, 'var(--p2)'], [100, 'var(--p4)'], [200, 'var(--p7)']];
 
 /** Everything the app knows about one company, owned or not. */
-export function Empresa({ data, ticker, today }: { data: Data; ticker: string; today: string }) {
+export function Empresa({ data, ticker, today, put, remove }: { put: Put; remove: Remove; data: Data; ticker: string; today: string }) {
   const [period, setPeriod] = useState<Period>('Màx');
+  const [noting, setNoting] = useState(false);
   const [scrub, setScrub] = useState<SeriesPoint | null>(null);
   const pos = positions(data.owned, data.prices).find((p) => p.ticker === ticker);
   const price = data.prices.find((p) => p.ticker === ticker);
@@ -23,6 +26,7 @@ export function Empresa({ data, ticker, today }: { data: Data; ticker: string; t
   const watched = data.watch.find((w) => w.ticker === ticker);
   const named = [pos, analysis, watched, news[0], price, ...data.purchases.filter((p) => p.ticker === ticker), ...data.plan.filter((p) => p.ticker === ticker)].find((x) => x && x.company !== ticker);
   const name = named?.company ?? ticker;
+  const mine = data.notes.find((n) => n.id === ticker);
   const buys = data.purchases.filter((p) => p.ticker === ticker).sort((a, b) => b.date.localeCompare(a.date));
   const realized = matchSales(data.purchases, data.movements).realized.filter((r) => r.sale.ticker === ticker);
   const dividends = data.movements.filter(isDividend).filter((d) => d.ticker === ticker);
@@ -93,10 +97,16 @@ export function Empresa({ data, ticker, today }: { data: Data; ticker: string; t
         </div>
         <div className="stack">
           {analysis && <Card title={`Anàlisi del ${dayMonth(analysis.date)}`} aside={<a className="accent" href={`#/analisis/${encodeURIComponent(ticker)}`}>Llegir-la</a>} note="Fet amb Claude. No és una recomanació."><Scores scores={analysis.scores} /></Card>}
+          <Card title="Etiquetes i nota" aside={<button className="accent" onClick={() => setNoting(true)}>{mine ? 'Edita' : 'Afegeix'}</button>}>
+            {!mine && <p className="muted">Apunta per què la tens o què vols vigilar.</p>}
+            {!!mine?.tags.length && <span className="tags">{mine.tags.map((t) => <span key={t} className="tag">{t}</span>)}</span>}
+            {mine?.note && <p className="prose">{mine.note}</p>}
+          </Card>
           <CompanyDividends data={data} ticker={ticker} today={today} />
           {news.length > 0 && <Card title="Notícies" note={ticker === 'ANT' ? "Claude és un model d'Anthropic: conflicte d'interessos." : undefined}>{news.map((n) => <NewsArticle key={n.id} n={n} today={today} />)}</Card>}
         </div>
       </div>
+      {noting && <NoteDialog id={ticker} name={name} data={data} put={put} remove={remove} onClose={() => setNoting(false)} />}
     </>
   );
 }

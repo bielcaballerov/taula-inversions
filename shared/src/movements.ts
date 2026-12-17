@@ -93,7 +93,7 @@ export function undoPurchase(accounts: Account[], plan: PlanTranche[], purchases
   if (sold(rest) < sold(purchases) - EPS) throw new Error('Those shares were sold: delete the sale first.');
   const account = accounts.find((a) => a.id === accountOf(p));
   const tranche = plan.find((t) => t.id === p.planId && t.status === 'Fet');
-  return { account: account ? { ...account, cash: cents(account.cash + purchaseCost(p)) } : null, tranche: tranche ? { ...tranche, status: 'Pendent' as const } : null };
+  return { account: account && p.applied !== false ? { ...account, cash: cents(account.cash + purchaseCost(p)) } : null, tranche: tranche ? { ...tranche, status: 'Pendent' as const } : null };
 }
 
 // ---- Money flow ----

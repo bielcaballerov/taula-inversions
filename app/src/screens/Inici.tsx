@@ -8,26 +8,22 @@ import { Chart } from '../Chart';
 import { holdingColors, TYPES, TypeAvatar } from '../brand';
 import { IconAlert } from '../icons';
 import { Badge, Card, PERIODS, Periods, Select, Tile, TopBar, WeightRow, type Period } from '../ui';
+import { ViewSelect, type ViewProps } from '../views';
 import { dayMonth, dmy, eur, eur0, pct, signedEur, tone } from '../format';
 import { HoldingRow } from './Cartera';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-export function Inici({ data, today, put, status }: { data: Data; today: string; put: (k: 'accounts', a: Account[]) => Promise<void>; status: string }) {
-  const [accountId, setAccountId] = useState('');
+export function Inici({ data, full, picked, onPick, today, put, status }: ViewProps & { data: Data; full: Data; today: string; put: (k: 'accounts', a: Account[]) => Promise<void>; status: string }) {
   const [period, setPeriod] = useState<Period>('Màx');
   const [view, setView] = useState('accions');
   const [scrub, setScrub] = useState<SeriesPoint | null>(null);
   const [editing, setEditing] = useState<Account | null>(null);
-  const { accounts, prices, plan, daily: history } = data;
+  const { accounts, prices, plan, purchases, movements, daily: history } = data;
   const cfg = data.config[0];
 
-  const all = holdings(accounts, data.owned, prices);
-  const color = holdingColors(all);
-  const account = accounts.find((a) => a.id === accountId);
-  const list = account ? holdings(accounts, data.owned, prices, account.id) : all;
-  const purchases = account ? data.purchases.filter((p) => (p.accountId ?? 'tr') === account.id) : data.purchases;
-  const movements = account ? data.movements.filter((m) => m.accountId === account.id) : data.movements;
+  const color = holdingColors(holdings(full.accounts, full.owned, prices)); // same colour in every view
+  const list = holdings(accounts, data.owned, prices);
   const { realized } = matchSales(purchases, movements), dividends = movements.filter(isDividend);
   const realizedGain = realized.reduce((s, r) => s + r.gain, 0);
   const t = totals(list);
@@ -36,7 +32,7 @@ export function Inici({ data, today, put, status }: { data: Data; today: string;
   const stocks = of('accions'), funds = of('fons'), cash = of('efectiu').value;
 
   const perf = performanceSeries(purchases, prices, history, today, movements);
-  const worth = netWorthSeries(account ? [account] : accounts, purchases, prices, history, today, movements);
+  const worth = netWorthSeries(accounts, purchases, prices, history, today, movements);
   if (worth.length) worth[worth.length - 1] = { d: today, v: t.value };
   // Without a price from today, "today" would read as "nothing moved", which nobody knows.
   const noToday = period === 'Avui' && !purchases.some((x) => prices.some((q) => q.ticker === x.ticker && q.asOf === today));
@@ -47,18 +43,19 @@ export function Inici({ data, today, put, status }: { data: Data; today: string;
   const shown = scrub ?? series.at(-1);
   const chartTone = series.length ? tone(view === 'accions' ? series.at(-1)!.v : series.at(-1)!.v - series[0]!.v) : '';
 
+  const summary = [...data.summaries].sort((a, b) => b.date.localeCompare(a.date))[0];
   const next = plan.filter((x) => x.status === 'Pendent' && x.fromDate).sort((a, b) => a.fromDate!.localeCompare(b.fromDate!))[0];
   const inDays = next ? daysBetween(today, next.fromDate!) : 0;
-  const stale = accounts.filter((a) => (!account || a.id === account.id) && daysBetween(a.asOf, today) > STALE_DAYS && (a.items.length > 0 || a.cash !== 0));
+  const stale = accounts.filter((a) => daysBetween(a.asOf, today) > STALE_DAYS && (a.items.length > 0 || a.cash !== 0));
   // The stale accounts already have their own line with an edit button.
-  const warnings = cfg ? alerts({ accounts, purchases: data.owned, prices, plan, config: cfg, today }).filter((w) => w.kind !== 'antic' || w.message.startsWith('El preu')) : [];
+  const warnings = cfg ? alerts({ accounts: full.accounts, purchases: full.owned, prices, plan: full.plan, config: cfg, today }).filter((w) => w.kind !== 'antic' || w.message.startsWith('El preu')) : [];
   const positionsCount = list.filter((h) => h.type !== 'efectiu').length;
   const kinds = groups.filter((g) => g.id !== 'efectiu').length;
 
   return (
     <>
       <TopBar start={<><h1 className="sr-only">Inici</h1><a className="icon-btn round" href="#/perfil" aria-label="El teu compte"><User size={18} aria-hidden="true" /></a></>}>
-        <Select label="Compte" value={accountId} onChange={setAccountId} options={[['', 'Tota la cartera'], ...accounts.map((a): [string, string] => [a.id, a.name])]} />
+        <ViewSelect data={full} picked={picked} onPick={onPick} />
       </TopBar>
       {status !== 'live' && <p className="status" role="status">{status === 'offline' ? 'Sense connexió, dades guardades' : status === 'loading' ? 'Carregant…' : "No s'han pogut carregar les dades"}</p>}
       <Periods value={period} onChange={(p) => { setPeriod(p); setScrub(null); }} />
@@ -66,9 +63,9 @@ export function Inici({ data, today, put, status }: { data: Data; today: string;
       <div className="split">
         <div className="stack">
           <div className="arc-card">
-            <Arc key={accountId} label={`Cartera: ${eur(t.value)}`} segments={list.map((h) => ({
+            <Arc key={picked} label={`Cartera: ${eur(t.value)}`} segments={list.map((h) => ({
               id: h.id, label: h.type === 'efectiu' ? `Efectiu, ${h.name}` : h.name, value: h.value, color: color(h.id), aria: `${h.name}: ${eur(h.value)}`,
-              detail: <><strong>{eur(h.value)}</strong><span className="arc-change">{pct((h.value / t.value) * 100, false)} del total</span></>,
+              detail: <><strong>{eur(h.value)}</strong><span className="arc-change">{pct((t.value > 0 ? h.value / t.value : 0) * 100, false)} del total</span></>,
             }))}>
               <strong>{eur(t.value)}</strong>
               {period === 'Màx'
@@ -83,7 +80,7 @@ export function Inici({ data, today, put, status }: { data: Data; today: string;
           {stale.length > 0 && (
             <div className="sync">
               {stale.map((a) => (
-                <button key={a.id} onClick={() => setEditing(a)}>
+                <button key={a.id} onClick={() => setEditing(full.accounts.find((x) => x.id === a.id) ?? null)}>
                   <span className="avatar warn-tone" aria-hidden="true"><Clock size={16} /></span>
                   <span className="row-main"><b>{a.name}</b><span className="muted small">Dades del {dmy(a.asOf)}, cal actualitzar-les</span></span>
                   <Pencil size={17} aria-hidden="true" />
@@ -112,6 +109,7 @@ export function Inici({ data, today, put, status }: { data: Data; today: string;
         </div>
 
         <div className="stack">
+          {summary && daysBetween(summary.date, today) <= 8 && <Card title={summary.title} aside={<a className="accent" href="#/noticies/resum">Llegir-lo</a>} note={`Resum del ${dayMonth(summary.date)}, escrit per Claude.`}><p className="detail clamp">{summary.body}</p></Card>}
           {purchases.length > 0 && (
             <Card title="Rendiment" aside={<Select small label="Què mostra el gràfic" value={view} onChange={(v) => { setView(v); setScrub(null); }} options={[['accions', 'Accions'], ['patrimoni', 'Patrimoni']]} />}
               note={`${view === 'accions' ? 'Comissions incloses. Els cercles són les teves compres.' : 'Només es mouen les accions: els fons i el bitcoin no tenen historial.'}${perf.length < 15 ? ` De moment hi ha ${perf.length} dies amb preu.` : ''}`}>
@@ -125,7 +123,7 @@ export function Inici({ data, today, put, status }: { data: Data; today: string;
             {groups.map((g) => { const type = g.id as keyof typeof TYPES; return <WeightRow key={g.id} id={g.id} icon={<TypeAvatar type={type} />} name={TYPES[type].label} value={eur(g.value)} share={g.share} color={TYPES[type].color} href="#/cartera" />; })}
           </Card>
           <Card className="desktop-only" title="Posicions" aside={<a className="accent" href="#/cartera">Veure-les totes</a>}>
-            {list.slice(0, 5).map((h) => <HoldingRow key={h.id} h={h} color={color(h.id)} onEdit={() => setEditing(accounts.find((a) => a.id === h.accountId) ?? null)} />)}
+            {list.slice(0, 5).map((h) => <HoldingRow key={h.id} h={h} color={color(h.id)} onEdit={() => setEditing(full.accounts.find((a) => a.id === h.accountId) ?? null)} />)}
           </Card>
         </div>
       </div>

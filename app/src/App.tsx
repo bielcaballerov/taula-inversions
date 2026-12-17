@@ -4,7 +4,8 @@ import { shouldLock } from './lock';
 import { useAutoQuotes } from './quotes';
 import { useAutoCloses } from './closes';
 import { useAutoPayouts } from './payouts';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { getPicked, savePicked, viewData } from './views';
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { DEMO, supabase, todayLocal, useData, useSession } from './data';
 import { Inici } from './screens/Inici';
@@ -13,6 +14,8 @@ import { Noticies } from './screens/Noticies';
 import { Seguiment } from './screens/Seguiment';
 import { Moviments } from './screens/Moviments';
 import { Nou } from './screens/Nou';
+import { Importa } from './screens/Importa';
+import { Organitza } from './screens/Organitza';
 import { Pla } from './screens/Pla';
 import { Capital } from './screens/Capital';
 import { Analisis } from './screens/Analisis';
@@ -35,7 +38,7 @@ const ROUTES = [
   { path: 'noticies', label: 'Notícies', Icon: Newspaper },
 ] as const;
 // Sub-screens light up their parent in the navigation.
-const PARENT: Record<string, string> = { moviments: 'cartera', nou: 'cartera', seguiment: 'cartera', empresa: 'cartera', capital: 'pla', analisis: 'analisi' };
+const PARENT: Record<string, string> = { moviments: 'cartera', nou: 'cartera', importa: 'cartera', organitza: 'cartera', seguiment: 'cartera', empresa: 'cartera', capital: 'pla', analisis: 'analisi' };
 
 const routeFromHash = () => location.hash.replace(/^#\/?/, '');
 
@@ -59,25 +62,30 @@ function Shell({ session }: { session: Session }) {
   useAutoCloses(data, status, put);
   useAutoPayouts(data, status, put);
   const today = todayLocal();
+  const [picked, setPicked] = useState(getPicked);
+  const view = { picked, onPick: (v: string) => { savePicked(v); setPicked(v); } };
+  const shown = useMemo(() => viewData(data, picked), [data, picked]);
 
   const [section = '', rawParam, extra, day, amount] = route.split('/');
   const param = rawParam ? decodeURIComponent(rawParam) : null;
   const active = PARENT[section] ?? section;
 
   let screen: ReactNode;
-  if (section === 'cartera') screen = <Cartera data={data} today={today} put={put} />;
-  else if (section === 'empresa' && param) screen = <Empresa key={param} data={data} today={today} ticker={param} />;
+  if (section === 'cartera') screen = <Cartera data={shown} full={data} {...view} today={today} put={put} />;
+  else if (section === 'empresa' && param) screen = <Empresa key={param} put={put} remove={remove} data={data} today={today} ticker={param} />;
   else if (section === 'seguiment') screen = <Seguiment data={data} today={today} follow={follow} />;
   else if (section === 'moviments') screen = <Moviments data={data} today={today} put={put} remove={remove} />;
+  else if (section === 'importa') screen = <Importa data={data} put={put} />;
+  else if (section === 'organitza') screen = <Organitza data={data} put={put} remove={remove} onPick={view.onPick} />;
   else if (section === 'nou') screen = <Nou key={`${param}/${day}`} data={data} put={put} type={param} ticker={extra && decodeURIComponent(extra)} day={day} amount={amount} />;
   else if (section === 'pla') screen = <Pla data={data} today={today} put={put} />;
   else if (section === 'capital') screen = <Capital data={data} />;
   else if (section === 'analisis' && param) screen = <Analisis data={data} today={today} ticker={param} />;
-  else if (section === 'analisi' || section === 'analisis') screen = <Analisi data={data} today={today} tab={section === 'analisis' ? 'empreses' : param ?? 'posicions'} />;
+  else if (section === 'analisi' || section === 'analisis') screen = <Analisi data={shown} full={data} {...view} today={today} tab={section === 'analisis' ? 'empreses' : param ?? 'posicions'} />;
   else if (section === 'ajustos') screen = <Ajustos data={data} put={put} />;
   else if (section === 'perfil') screen = <Perfil session={session} accounts={data.accounts} value={(a) => accountValue(a, data.owned, data.prices)} put={put} />;
   else if (section === 'noticies') screen = <Noticies data={data} today={today} tab={param ?? 'cartera'} follow={follow} />;
-  else screen = <Inici data={data} today={today} put={put} status={status} />;
+  else screen = <Inici data={shown} full={data} {...view} today={today} put={put} status={status} />;
 
   return (
     <div className="shell">
@@ -184,7 +192,7 @@ function Perfil({ session, accounts, value, put }: { session: Session; accounts:
         ))}
       </section>
       <section className="section" aria-label="Eines">
-        {[['#/capital', 'Simular capital nou', 'Com repartir diners nous amb les teves regles'], ['#/analisis', "Anàlisis d'empreses", 'Fitxes fetes amb Claude'], ['#/ajustos', 'Ajustos', 'Sostre, Face ID, preus i còpia de seguretat']].map(([href, name, sub]) => (
+        {[['#/organitza', 'Etiquetes i vistes', 'Agrupa el que tens i desa-hi notes'], ['#/importa', 'Importar un CSV', 'Compres, vendes i dividends del teu broker'], ['#/capital', 'Simular capital nou', 'Com repartir diners nous amb les teves regles'], ['#/analisis', "Anàlisis d'empreses", 'Fitxes fetes amb Claude'], ['#/ajustos', 'Ajustos', 'Sostre, Face ID, preus i còpia de seguretat']].map(([href, name, sub]) => (
           <a key={href} className="row" href={href}><span className="row-main"><span className="name">{name}</span><span className="sub">{sub}</span></span></a>
         ))}
       </section>

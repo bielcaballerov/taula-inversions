@@ -1,7 +1,7 @@
 // Dev-only sample content for `?demo` screenshots. Clearly fake: "Exemple" titles and example.com links. Never shipped (guarded by import.meta.env.DEV).
 import type { Entity } from '@inversions/shared';
 
-export function demoExtras(today: string): Partial<{ [K in 'news' | 'opportunities' | 'discarded' | 'history' | 'analyses' | 'movements' | 'closes' | 'prices' | 'dividends' | 'funds' | 'profiles']: Entity[K][] }> {
+export function demoExtras(today: string): Partial<{ [K in 'news' | 'opportunities' | 'discarded' | 'history' | 'analyses' | 'movements' | 'closes' | 'prices' | 'dividends' | 'funds' | 'profiles' | 'notes' | 'views' | 'summaries']: Entity[K][] }> {
   const ago = (n: number) => new Date(Date.parse(today + 'T00:00:00Z') - n * 86_400_000).toISOString().slice(0, 10);
   const walk = (ticker: string, start: number, drift: number) =>
     Array.from({ length: 40 }, (_, i) => ({ ticker, d: ago(40 - i), eur: +(start * (1 + drift * i + 0.03 * Math.sin(i / 3))).toFixed(2) }));
@@ -14,6 +14,9 @@ export function demoExtras(today: string): Partial<{ [K in 'news' | 'opportuniti
   const pays = (ticker: string, amount: number, exDays: number[], lag: number) => ({ ticker, fetched: today, source: 'Exemple', currency: 'USD', eurRate: 0.86, items: exDays.map((n) => ({ ex: ago(n), pay: ago(n - lag), amount })) });
   const pcts = <K extends string>(k: K, o: Record<string, number>) => Object.entries(o).map(([id, pct]) => ({ [k]: id, pct })) as never;
   return {
+    notes: [{ id: 'MSFT', tags: ['Llarg termini', 'IA'], note: "Nota d'exemple: per què la tinc i què vull vigilar.", updated: today }, { id: 'Fons MSCI World', tags: ['Llarg termini'], note: '', updated: today }, { id: 'GOOGL', tags: ['IA'], note: '', updated: today }],
+    views: [{ id: 'v1', name: 'Llarg termini', accounts: [], tags: ['Llarg termini'] }],
+    summaries: [{ id: ago(2), date: ago(2), title: 'Setmana d\'exemple', body: "Com ha anat\nText d'exemple amb la setmana de la cartera.\n\nQuè ha passat\nText d'exemple amb una notícia i la seva font.\n\nDates que venen\nText d'exemple.", sources: ['https://example.com/r1'] }, { id: ago(9), date: ago(9), title: 'Setmana anterior d\'exemple', body: "Text d'exemple.", sources: [] }],
     funds: [
       { item: 'Fons MSCI World', isin: 'IE0000000001', asOf: ago(46), source: 'Exemple', url: 'https://example.com/fons', ter: 0.18, companies: [['Nvidia', 'NVDA', 5.2], ['Apple', 'AAPL', 4.6], ['Microsoft', 'MSFT', 4.1], ['Alphabet', 'GOOGL', 3.4], ['Amazon', 'AMZN', 2.7], ['Broadcom', 'AVGO', 1.8], ['Meta', 'META', 1.7], ['JPMorgan', 'JPM', 1]].map(([name, ticker, pct]) => ({ name, ticker, pct }) as { name: string; ticker: string; pct: number }),
         sectors: pcts('sector', { tecnologia: 26, finances: 16, industria: 11, 'consum-discrecional': 10, salut: 9.5, comunicacions: 8.5, 'consum-basic': 5.5, energia: 3.5, materials: 3.2, serveis: 2.6, immobiliari: 2 }), countries: pcts('country', { US: 71, JP: 5.5, GB: 3.6, CA: 3.2, FR: 2.6, DE: 2.3, CH: 2.3 }) },

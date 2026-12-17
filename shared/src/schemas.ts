@@ -35,6 +35,8 @@ export const Purchase = z.object({
   accountId: shortText.optional(),
   planId: shortText.optional(),
   note: text.optional(),
+  /** false when recording it left the cash of the account alone (imported from a file) */
+  applied: z.boolean().optional(),
 });
 
 const movement = { id: shortText, date, accountId: shortText, note: text.optional(),
@@ -129,6 +131,14 @@ export const Fund = z.object({
 
 /** Sector and country of a company held directly. */
 export const Profile = z.object({ ticker, sector: Sector, country, asOf: date, source: shortText });
+
+const tag = z.string().trim().min(1).max(40);
+/** The user's own tags and notes on a company or fund. `id` is the ticker, or the exact name of the fund. */
+export const Note = z.object({ id: shortText, tags: z.array(tag).max(12), note: text, updated: date });
+/** A saved filter: some accounts and some tags. Empty lists mean all. */
+export const View = z.object({ id: shortText, name: z.string().trim().min(1).max(40), accounts: z.array(shortText).max(50), tags: z.array(tag).max(12) });
+/** Weekly summary written by Claude. Plain text. */
+export const Summary = z.object({ id: shortText, date, title: shortText, body: z.string().min(1).max(6000), sources: z.array(httpUrl).max(30) });
 
 export const PlanTranche = z.object({
   id: shortText,
@@ -249,6 +259,9 @@ export type Payouts = z.infer<typeof Payouts>;
 export type Sector = z.infer<typeof Sector>;
 export type Fund = z.infer<typeof Fund>;
 export type Profile = z.infer<typeof Profile>;
+export type Note = z.infer<typeof Note>;
+export type View = z.infer<typeof View>;
+export type Summary = z.infer<typeof Summary>;
 export type PlanTranche = z.infer<typeof PlanTranche>;
 export type WatchItem = z.infer<typeof WatchItem>;
 export type Analysis = z.infer<typeof Analysis>;
@@ -269,6 +282,9 @@ export const schemas = {
   dividends: Payouts,
   funds: Fund,
   profiles: Profile,
+  notes: Note,
+  views: View,
+  summaries: Summary,
   plan: PlanTranche,
   watch: WatchItem,
   analyses: Analysis,
